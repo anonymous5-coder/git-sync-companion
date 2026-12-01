@@ -1,0 +1,94 @@
+# GitSync Companion for Obsidian
+
+[![GitHub Release](https://img.shields.io/github/v/release/anonymous5-coder/git-sync-companion)](https://github.com/anonymous5-coder/git-sync-companion/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+A mobile companion for [Obsidian Git](https://github.com/Vinzent03/obsidian-git). Designed for mobile and desktop environments, it provides an intentional **Dual-Action Floating Action Button (FAB)**, a **Best-Effort Local Exit Commit** on hide/quit, and a **Unified Gold-Standard Boot Engine**.
+
+> **Status:** v1.2.0 — owner-tested on one Android phone (not itemized); desktop `quit` handling is untested.
+
+---
+
+## The Problem It Solves
+
+If you use `obsidian-git` on Android or iOS:
+1. **The Mobile Timer Myth:** Ticking timers (whether 60-second debounce or 6-second pre-commits) fail on mobile because users don't wait for timers—they write quick thoughts and pocket or swipe the phone away.
+2. **Mobile Process Termination:** When Obsidian is swiped away from Android Recent Apps, the OS can terminate the process quickly (~657ms measured on one Android device), while an `isomorphic-git` commit on mobile scoped storage takes ~1,884ms. A remote network push or slow swipe-out commit cannot always finish before process death; however, the editor buffer flush saves edits to disk first and Boot Sync recovers leftovers on next launch.
+3. **Boot-Time Worktree Collisions:** Obsidian Git's `autoPullOnBoot` pulls during startup initialization before local edits are committed. If uncommitted changes exist from an interrupted session, pull halts with worktree errors.
+4. **Navigation Friction:** Opening the command palette or pulling ribbon menus on small mobile screens creates cognitive and physical drag.
+
+---
+
+## Key Features (The "Handy / Intentional" Architecture)
+
+* 🔘 **Dual-Action Floating Action Button (FAB):**
+  * **Short Tap (< `holdDuration`, default 650ms): Instant Local Commit.**
+    - Staged and committed directly to local `.git/objects` (fast local commit without network; ~1.9s measured on mobile scoped storage).
+    - 100% offline-safe; zero network overhead.
+    - Turns **🔵 Blue ("Committed Locally / Safe to Exit")** with a crisp single haptic buzz (`40ms` on mobile touch) when committed (or stays **🟠 Orange** if edits arrive mid-commit or on skip/error, and returns to clean **⚪ Idle** if nothing to commit and nothing unpushed).
+  * **Long Press / Hold ($\ge$ `holdDuration`, default 650ms): Full Gold-Standard Remote Sync.**
+    - Sequentially executes: **Commit Local (1st) $\to$ Pull Remote (2nd) $\to$ Push Combined (3rd)**.
+    - Button pulses with accent glow while holding $\to$ dual haptic buzz (`[50, 50, 100]` on mobile touch) $\to$ spinning sync animation $\to$ **🟢 Green Checkmark** (or **🔵 Blue** if offline with unpushed commits).
+  * **Touch Dragging (> 8px displacement):**
+    - Freely drag and reposition the button anywhere on screen. Position persists across app restarts and automatically clamps during screen rotation.
+
+* 🛡️ **Best-Effort Local Exit Commit:**
+  - When Obsidian is minimized or switched (`document.visibilityState === "hidden"`, plus `workspace.on("quit")` via `Tasks` with a 10s cap on desktop), GitSync Companion flushes the active markdown editor and runs a local commit (or full sync if configured).
+  - Completes during normal app switching/backgrounding; if an immediate swipe-out interrupts the commit, the flushed file edits are picked up on next launch.
+
+* 🔄 **Unified Gold-Standard Boot Engine:**
+  - Scheduled via a hard-coded `2000ms` timeout after `workspace.onLayoutReady` when enabled (skipping quietly if no uncommitted/unpushed work exists), running:
+    $$\text{Local Commit (1st)} \longrightarrow \text{Pull Remote (2nd)} \longrightarrow \text{Push Combined (3rd)}$$
+  - Uncommitted edits from previous sessions are committed first, incoming remote changes are pulled and merged without conflicts, and combined history is pushed to GitHub.
+
+* 📳 **Haptic Feedback:** Crisp vibrations for single tap (40ms) and long hold (50ms, 50ms, 100ms).
+
+* ⚙️ **Transparent, Flat Settings:** Direct, clean controls for Mobile FAB, Desktop FAB, Hold Duration slider (400–1200ms), Boot Sync, Exit Action, and Haptics.
+
+---
+
+## Recommended Obsidian Git Settings
+
+To ensure GitSync Companion and Obsidian Git work in harmony:
+
+| Obsidian Git Setting | Recommended Value | Reason |
+| :--- | :--- | :--- |
+| **Auto pull on boot** | `OFF` (`false`) | Prevents premature pull before local commit. GitSync Companion owns unified boot. |
+| **Auto backup interval (minutes)** | `0` (Disabled) | Eliminates redundant background timer loops. |
+| **Auto backup after stopping file edits** | `OFF` (`false`) | Eliminates typing debouncers in favor of intentional FAB tap and best-effort exit commit. |
+| **Pull before push** | `ON` (`true`) | Safety guarantee for remote merges. |
+| **Push on commit and sync** | `ON` (`true`) | Ensures manual or Companion sync pushes to remote. |
+
+---
+
+## Installation
+
+### Method 1: Manual Installation
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [Latest Release](https://github.com/anonymous5-coder/git-sync-companion/releases).
+2. Copy the files into your vault under:
+   ```
+   <your-vault>/.obsidian/plugins/git-sync-companion/
+   ```
+3. In Obsidian, go to **Settings** $\to$ **Community plugins** and enable **GitSync Companion**.
+
+---
+
+## Development
+
+```bash
+# Clone repository
+git clone https://github.com/anonymous5-coder/git-sync-companion.git
+cd git-sync-companion
+
+# Install dev dependencies
+npm install
+
+# Build
+npm run build
+```
+
+---
+
+## License
+
+MIT License. See [LICENSE](LICENSE) for details.

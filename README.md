@@ -5,7 +5,7 @@
 
 A companion for [Obsidian Git](https://github.com/Vinzent03/obsidian-git), with a dual-action floating button for local commits and full synchronization, plus configurable startup and app-background actions.
 
-> **Status:** v1.2.0 — owner-tested on one Android phone (not itemized); desktop `quit` handling is untested.
+> **Testing:** v1.2.0 was tested by the maintainer on one Android device running Obsidian 1.15.1 with the then-current installed Obsidian Git version. Manual local commit, full remote synchronization, app-switch/background handling, Boot Sync, and GitHub-unavailable failure handling were checked and passed on that device. These results are specific to the tested device and versions; they do not establish compatibility with every Android device or future release. Desktop `quit` handling remains untested.
 
 ---
 
@@ -50,6 +50,10 @@ If you use `obsidian-git` on Android or iOS:
 ## Obsidian Git integration
 
 GitSync Companion requires the Obsidian Git community plugin to be installed and enabled. The integration currently uses Obsidian Git's internal `promiseQueue`, `gitActions`, and `gitManager` interfaces; these are not a documented public extension API and may change between releases. The integration has been source-reviewed against Obsidian Git 2.44.0, but this does not replace runtime testing on the target Obsidian and Obsidian Git versions.
+
+### Network use and remote services
+
+GitSync Companion does not provide or select a separate synchronization service. When you request a full sync, it delegates the operation to the installed Obsidian Git plugin. Obsidian Git connects to the Git remote configured for your vault (for example, GitHub, GitLab, or a self-hosted Git server) to perform the configured fetch, pull, and/or push operations. The remote destination and authentication are configured through your Git/Obsidian Git setup. A local-only commit does not require a network connection. GitSync Companion's purpose is to invoke and present these Obsidian Git operations; it does not require a GitSync Companion account or a separate GitSync Companion server.
 
 ## Recommended Obsidian Git Settings
 

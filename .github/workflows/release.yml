@@ -40,7 +40,7 @@ jobs:
             lock: lock.version,
             lockRoot: lock.packages?.[""]?.version
           };
-          if (!/^\\d+\\.\\d+\\.\\d+$/.test(manifest.version)) {
+          if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) {
             throw new Error(`Invalid manifest version: ${manifest.version}`);
           }
           if (Object.values(versions).some((version) => version !== manifest.version)) {

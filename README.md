@@ -57,11 +57,13 @@ To ensure GitSync Companion and Obsidian Git work in harmony:
 
 | Obsidian Git Setting | Recommended Value | Reason |
 | :--- | :--- | :--- |
-| **Auto pull on boot** | `OFF` (`false`) | Prevents premature pull before local commit. GitSync Companion owns unified boot. |
-| **Auto backup interval (minutes)** | `0` (Disabled) | Eliminates redundant background timer loops. |
-| **Auto backup after stopping file edits** | `OFF` (`false`) | Eliminates typing debouncers in favor of intentional FAB tap and best-effort exit commit. |
-| **Pull before push** | `ON` (`true`) | Pulls before pushing where supported by the selected sync method; merge conflicts can still stop synchronization. |
-| **Push on commit and sync** | `ON` (`true`) | Ensures manual or Companion sync pushes to remote. |
+| **Pull on startup** | `OFF` (`false`) | Avoids a separate startup pull before GitSync Companion's boot-sync attempt. |
+| **Auto commit-and-sync interval (minutes)** | `0` (Disabled) | Disables scheduled automatic commits and syncs. |
+| **Auto push interval (minutes)** | `0` (Disabled) | Disables scheduled pushes when separate commit/push intervals are enabled. |
+| **Auto pull interval (minutes)** | `0` (Disabled) | Disables scheduled pulls that could overlap with a Companion sync. |
+| **Auto commit-and-sync after stopping file edits** | `OFF` (`false`) | Avoids an additional debounced automatic commit routine. |
+| **Pull on commit-and-sync** | `ON` (`true`) | Keeps pull enabled as part of Obsidian Git's sync action. |
+| **Push on commit-and-sync** | `ON` (`true`) | Allows Obsidian Git to push after its commit-and-sync operation. |
 
 ---
 

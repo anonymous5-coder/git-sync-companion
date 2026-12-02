@@ -272,7 +272,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
     }
   }
 
-  // Idea I1: Full Gold-Standard Sync (Commit 1st -> Pull 2nd -> Push 3rd)
+  // Idea I1: Full synchronization delegated to Obsidian Git's configured commitAndSync action.
   async triggerCommitAndSync(source = "manual") {
     if (this.isSyncing) {
       console.log(`[GitSync Companion] Sync already in progress, ignoring trigger from ${source}.`);
@@ -304,7 +304,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
       // The command-only fallback cannot expose completion or failure reliably.
       if (!gitPlugin.promiseQueue?.addTask || !gitPlugin.gitActions?.commitAndSync) {
         throw new Error(
-          "This Obsidian Git version does not expose the action API required by GitSync Companion. Update Obsidian Git."
+          "The installed Obsidian Git build does not expose the internal action interfaces required by GitSync Companion. This build is not compatible with the current integration."
         );
       }
 
@@ -379,10 +379,9 @@ export default class GitSyncCompanionPlugin extends Plugin {
     }
   }
 
-  // Idea I2: Unified Gold-Standard Boot Engine
-  // Uses the same atomic commitAndSync path as the hold-sync FAB action.
-  // obsidian-git:push internally runs Commit 1st -> Pull 2nd -> Push 3rd as one
-  // atomic operation, firing refs-changed only once at the end.
+  // Idea I2: Boot Sync
+  // Uses the same queued Obsidian Git commitAndSync action as the hold-sync FAB action.
+  // Obsidian Git controls the operation order through its configured sync method and settings.
   async runBootSync() {
     if (!this.settings.bootSync) return;
     const gitPlugin = (this.app as any).plugins?.getPlugin("obsidian-git");
@@ -421,8 +420,8 @@ export default class GitSyncCompanionPlugin extends Plugin {
       }
 
       // Delegate to the same atomic commitAndSync used by FAB hold-sync.
-      // This ensures Commit 1st -> Pull 2nd -> Push 3rd runs as a single
-      // operation inside obsidian-git's serial promise queue.
+      // The native action runs inside Obsidian Git's serial promise queue; its configured
+      // sync method and settings determine the operation order.
       await this.triggerCommitAndSync("boot-sync");
 
     } catch (err: any) {

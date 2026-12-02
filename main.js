@@ -364,7 +364,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       }
       const actionResult = await new Promise((resolve) => {
         gitPlugin.promiseQueue.addTask(
-          () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") }),
+          () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") || source === "desktop-quit" || source === "boot-sync" }),
           (res) => resolve(res)
         );
       });

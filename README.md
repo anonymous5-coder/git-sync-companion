@@ -3,7 +3,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/anonymous5-coder/git-sync-companion)](https://github.com/anonymous5-coder/git-sync-companion/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A mobile companion for [Obsidian Git](https://github.com/Vinzent03/obsidian-git). Designed for mobile and desktop environments, it provides an intentional **Dual-Action Floating Action Button (FAB)**, a **Best-Effort Local Exit Commit** on hide/quit, and a **Unified Gold-Standard Boot Engine**.
+A companion for [Obsidian Git](https://github.com/Vinzent03/obsidian-git), with a dual-action floating button for local commits and full synchronization, plus configurable startup and app-background actions.
 
 > **Status:** v1.2.0 — owner-tested on one Android phone (not itemized); desktop `quit` handling is untested.
 
@@ -34,12 +34,12 @@ If you use `obsidian-git` on Android or iOS:
 
 * 🛡️ **Best-Effort Local Exit Commit:**
   - When Obsidian is minimized or switched (`document.visibilityState === "hidden"`, plus `workspace.on("quit")` via `Tasks` with a 10s cap on desktop), GitSync Companion flushes the active markdown editor and runs a local commit (or full sync if configured).
-  - Completes during normal app switching/backgrounding; if an immediate swipe-out interrupts the commit, the flushed file edits are picked up on next launch.
+  - This is best-effort lifecycle handling, not a guarantee that a commit completes before Android terminates the process. Boot Sync can attempt to process changes that remain uncommitted on a later launch.
 
 * 🔄 **Unified Gold-Standard Boot Engine:**
   - Scheduled via a hard-coded `2000ms` timeout after `workspace.onLayoutReady` when enabled (skipping quietly if no uncommitted/unpushed work exists), running:
     $$\text{Local Commit (1st)} \longrightarrow \text{Pull Remote (2nd)} \longrightarrow \text{Push Combined (3rd)}$$
-  - Uncommitted edits from previous sessions are committed first, incoming remote changes are pulled and merged without conflicts, and combined history is pushed to GitHub.
+  - Uncommitted edits are submitted to the Obsidian Git commit action, followed by its pull and push actions. Merge conflicts, authentication failures, network errors, and plugin/API incompatibilities can prevent synchronization from completing.
 
 * 📳 **Haptic Feedback:** Crisp vibrations for single tap (40ms) and long hold (50ms, 50ms, 100ms).
 

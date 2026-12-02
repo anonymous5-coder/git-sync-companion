@@ -16,7 +16,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
 
     containerEl.createEl("h2", { text: "GitSync Companion Settings" });
     containerEl.createEl("p", {
-      text: "Handy mobile companion for Obsidian Git. Tap the button to save locally, hold to trigger a full remote sync. Protects edits on exit before Android may kill the app.",
+      text: "Companion for Obsidian Git. Tap to commit locally or hold to run its commit-and-sync action. Background and quit commits are best-effort; Android may terminate the app before they finish.",
       cls: "setting-item-description",
     });
 
@@ -44,7 +44,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Hold duration for full sync (ms)")
-      .setDesc("How long to hold the button to trigger a full remote sync (Commit 1st -> Pull 2nd -> Push 3rd). A quick tap (< hold duration) saves locally.")
+      .setDesc("How long to hold the button to run Obsidian Git's commit-and-sync action. The exact operation order follows its sync settings. A quick tap (< hold duration) commits locally.")
       .addSlider((slider) =>
         slider
           .setLimits(400, 1200, 50)
@@ -57,8 +57,8 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Boot-time Gold-Standard sync")
-      .setDesc("Automatically runs the unified sequence (Commit 1st -> Pull 2nd -> Push 3rd) on app startup. (Requires setting 'Auto pull on boot' to OFF in Obsidian Git).")
+      .setName("Boot-time Git sync")
+      .setDesc("Attempts Obsidian Git's commit-and-sync action about 2 seconds after startup when changes need syncing. Requires 'Auto pull on boot' to be OFF in Obsidian Git.")
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.bootSync).onChange(async (val) => {
           this.plugin.settings.bootSync = val;
@@ -68,7 +68,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Action on app exit / background")
-      .setDesc("Choose what happens when Obsidian is minimized, switched, or closed. 'Local Commit Only' runs a local commit first; it completes on app switch/background but may be cut short by a swipe-out. The flush saves your text first and the boot sync commits leftovers on next launch.")
+      .setDesc("Choose what happens when Obsidian is minimized, switched, or closed. The plugin attempts to save the active Markdown view and run the selected action, but Android may terminate the process before either operation completes. Boot Sync may retry persisted changes on the next launch.")
       .addDropdown((dropdown) =>
         dropdown
           .addOption("commit", "Local Commit Only (Recommended - best-effort local commit)")

@@ -199,15 +199,14 @@ export default class GitSyncCompanionPlugin extends Plugin {
     try {
       console.log(`[GitSync Companion] Fast local commit (${source})...`);
       const res: any = await new Promise((resolve) => {
-        if (gitPlugin.promiseQueue?.addTask && gitPlugin.gitActions?.commit) {
-          gitPlugin.promiseQueue.addTask(
-            () => gitPlugin.gitActions.commit({ fromAuto: true, mode: "all" }),
-            (result: any) => resolve(result)
-          );
-        } else {
-          const executed = (this.app as any).commands.executeCommandById("obsidian-git:commit");
-          resolve(executed ? { status: "fallback-dispatched" } : { status: "failed" });
+        if (!gitPlugin.promiseQueue?.addTask || !gitPlugin.gitActions?.commit) {
+          resolve({ status: "unsupported-api" });
+          return;
         }
+        gitPlugin.promiseQueue.addTask(
+          () => gitPlugin.gitActions.commit({ fromAuto: true, mode: "all" }),
+          (result: any) => resolve(result)
+        );
       });
 
       const outcome = res?.status === "success" ? res.value : res;
@@ -218,7 +217,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
         return;
       }
 
-      if (commitStatus === "committed" || commitStatus === "fallback-dispatched") {
+      if (commitStatus === "committed") {
         markCommitted();
         if (isUserTap) {
           new Notice("GitSync: Saved locally", 1500);
@@ -295,33 +294,71 @@ export default class GitSyncCompanionPlugin extends Plugin {
       return;
     }
 
+    let syncCompleted = false;
+    let localCommitCompleted = false;
+
     try {
       new Notice("GitSync: Syncing with GitHub...", 2000);
-      // Run atomic commitAndSync inside obsidian-git's serial promiseQueue
-      await new Promise((resolve) => {
-        if (gitPlugin.promiseQueue?.addTask && gitPlugin.gitActions?.commitAndSync) {
-          gitPlugin.promiseQueue.addTask(
-            () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") }),
-            (res: any) => resolve(res)
+
+      // Use Obsidian Git's serialized action queue so the result can be awaited.
+      // The command-only fallback cannot expose completion or failure reliably.
+      if (!gitPlugin.promiseQueue?.addTask || !gitPlugin.gitActions?.commitAndSync) {
+        throw new Error(
+          "This Obsidian Git version does not expose the action API required by GitSync Companion. Update Obsidian Git."
+        );
+      }
+
+      const actionResult: any = await new Promise((resolve) => {
+        gitPlugin.promiseQueue.addTask(
+          () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") }),
+          (res: any) => resolve(res)
+        );
+      });
+
+      if (actionResult?.status === "success") {
+        const outcome = actionResult.value;
+        if (outcome?.status === "synced" || outcome?.status === "nothing-to-push") {
+          syncCompleted = true;
+        } else if (outcome?.status === "commit-only") {
+          localCommitCompleted = outcome.commit?.status === "committed";
+          new Notice("GitSync: Local commit completed, but pushing is disabled in Obsidian Git.", 4000);
+        } else if (outcome?.status === "skipped") {
+          localCommitCompleted = outcome.commit?.status === "committed";
+          new Notice(
+            outcome.reason === "push-skipped"
+              ? "GitSync: Local commit may be saved, but remote push was skipped. Check Obsidian Git settings."
+              : "GitSync: Commit was skipped. Review Obsidian Git's notice for details.",
+            4000
           );
         } else {
-          (this.app as any).commands.executeCommandById("obsidian-git:push");
-          window.setTimeout(() => resolve(null), 1500);
+          new Notice("GitSync: Obsidian Git did not confirm a completed sync.", 4000);
         }
-      });
+      } else {
+        new Notice(
+          actionResult?.status === "cancelled"
+            ? "GitSync: Synchronization was cancelled."
+            : "GitSync: Obsidian Git reported a synchronization failure.",
+          4000
+        );
+      }
     } catch (err: any) {
       console.error("[GitSync Companion] Sync failed:", err);
       new Notice(`GitSync error: ${err.message || err}`, 4000);
     } finally {
       this.isSyncing = false;
 
-      // Check if user typed while sync was actively executing
       if (this.hasEditsDuringSync) {
         this.isDirty = true;
+        this.isCommittedLocally = false;
         this.syncState = "dirty";
         this.updateFabUI();
+      } else if (syncCompleted) {
+        this.isDirty = false;
+        this.isCommittedLocally = false;
+        this.showSuccessFeedback();
       } else {
-        // No edits during sync. Check if local commits remain unpushed (e.g. airplane mode / offline)
+        // A confirmed local commit remains safe even if remote push was skipped.
+        // On other failures, inspect the Git state without claiming remote success.
         let canPush = false;
         try {
           if (gitPlugin?.gitManager?.canPush) {
@@ -329,17 +366,14 @@ export default class GitSyncCompanionPlugin extends Plugin {
           }
         } catch (e) {}
 
-        if (canPush) {
-          // Unpushed commits exist -> Blue badge
+        if (localCommitCompleted || canPush) {
           this.isDirty = false;
           this.isCommittedLocally = true;
           this.syncState = "committed";
           this.updateFabUI();
         } else {
-          // Fully in sync with remote or nothing to push
-          this.isDirty = false;
-          this.isCommittedLocally = false;
-          this.showSuccessFeedback();
+          this.syncState = this.isDirty ? "dirty" : this.isCommittedLocally ? "committed" : "idle";
+          this.updateFabUI();
         }
       }
     }

@@ -30,7 +30,7 @@ jobs:
           import fs from "node:fs";
           const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
           const tag = process.env.GITHUB_REF_NAME;
-          if (!/^\\d+\\.\\d+\\.\\d+$/.test(manifest.version)) {
+          if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) {
             throw new Error(`Invalid manifest version: ${manifest.version}`);
           }
           if (tag !== manifest.version) {

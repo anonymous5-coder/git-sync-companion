@@ -2,7 +2,7 @@
   "id": "git-sync-companion",
   "name": "GitSync Companion",
   "version": "1.2.0",
-  "minAppVersion": "0.15.0",
+  "minAppVersion": "1.13.0",
   "description": "Commit vault changes locally with a tap or run a full Obsidian Git synchronization with a hold.",
   "author": "anonymous5-coder",
   "authorUrl": "https://github.com/anonymous5-coder",

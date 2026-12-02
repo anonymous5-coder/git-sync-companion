@@ -333,7 +333,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       }
     }
   }
-  // Idea I1: Full Gold-Standard Sync (Commit 1st -> Pull 2nd -> Push 3rd)
+  // Idea I1: Full synchronization delegated to Obsidian Git's configured commitAndSync action.
   async triggerCommitAndSync(source = "manual") {
     var _a, _b, _c, _d, _e, _f;
     if (this.isSyncing) {
@@ -359,7 +359,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       new import_obsidian2.Notice("GitSync: Syncing with GitHub...", 2e3);
       if (!((_b = gitPlugin.promiseQueue) == null ? void 0 : _b.addTask) || !((_c = gitPlugin.gitActions) == null ? void 0 : _c.commitAndSync)) {
         throw new Error(
-          "This Obsidian Git version does not expose the action API required by GitSync Companion. Update Obsidian Git."
+          "The installed Obsidian Git build does not expose the internal action interfaces required by GitSync Companion. This build is not compatible with the current integration."
         );
       }
       const actionResult = await new Promise((resolve) => {
@@ -424,10 +424,9 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       }
     }
   }
-  // Idea I2: Unified Gold-Standard Boot Engine
-  // Uses the same atomic commitAndSync path as the hold-sync FAB action.
-  // obsidian-git:push internally runs Commit 1st -> Pull 2nd -> Push 3rd as one
-  // atomic operation, firing refs-changed only once at the end.
+  // Idea I2: Boot Sync
+  // Uses the same queued Obsidian Git commitAndSync action as the hold-sync FAB action.
+  // Obsidian Git controls the operation order through its configured sync method and settings.
   async runBootSync() {
     var _a;
     if (!this.settings.bootSync)

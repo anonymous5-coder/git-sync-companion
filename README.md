@@ -26,7 +26,7 @@ If you use `obsidian-git` on Android or iOS:
     - Staged and committed directly to local `.git/objects` (fast local commit without network; ~1.9s measured on mobile scoped storage).
     - Does not require network access; it commits through the local Obsidian Git repository.
     - Turns **🔵 Blue ("Committed Locally / Safe to Exit")** with a crisp single haptic buzz (`40ms` on mobile touch) when committed (or stays **🟠 Orange** if edits arrive mid-commit or on skip/error, and returns to clean **⚪ Idle** if nothing to commit and nothing unpushed).
-  * **Long Press / Hold ($\ge$ `holdDuration`, default 650ms): Full Gold-Standard Remote Sync.**
+  * **Long Press / Hold ($\ge$ `holdDuration`, default 650ms): Full Remote Sync.**
     - Delegates to Obsidian Git's `commitAndSync` action. The exact commit/pull order follows Obsidian Git's configured sync method and pull-before-push setting.
     - Button pulses with accent glow while holding $\to$ dual haptic buzz (`[50, 50, 100]` on mobile touch) $\to$ spinning sync animation $\to$ **🟢 Green Checkmark** (or **🔵 Blue** if offline with unpushed commits).
   * **Touch Dragging (> 8px displacement):**
@@ -38,8 +38,8 @@ If you use `obsidian-git` on Android or iOS:
 
 * 🔄 **Boot Sync:**
   - When enabled, attempts to run about `2000ms` after `workspace.onLayoutReady`, provided the Git status check detects uncommitted or unpushed work.
-    $$\text{Local Commit (1st)} \longrightarrow \text{Pull Remote (2nd)} \longrightarrow \text{Push Combined (3rd)}$$
-  - Uncommitted edits are submitted to the Obsidian Git commit action, followed by its pull and push actions. Merge conflicts, authentication failures, network errors, and plugin/API incompatibilities can prevent synchronization from completing.
+  - Delegates to Obsidian Git's `commitAndSync` action. Its configured sync method determines the operation order.
+  - Merge conflicts, authentication failures, network errors, and plugin/API incompatibilities can prevent synchronization from completing.
 
 * 📳 **Haptic Feedback:** Crisp vibrations for single tap (40ms) and long hold (50ms, 50ms, 100ms).
 

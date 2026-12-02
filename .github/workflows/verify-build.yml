@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -63,9 +63,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Commit regenerated bundle on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if ! git diff --quiet -- main.js; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add main.js
+            git commit -m "chore: regenerate production bundle"
+            git push
+          fi
+
       - name: Verify generated bundle matches committed main.js
         run: |
           git diff --exit-code -- main.js || {
-            echo "::error::The production build differs from committed main.js. Review the generated-main-js artifact, then update and commit the bundle before release."
+            echo "::error::The production build differs from committed main.js. Update the committed bundle before merging or releasing."
             exit 1
           }

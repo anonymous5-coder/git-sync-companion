@@ -204,7 +204,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           return;
         }
         gitPlugin.promiseQueue.addTask(
-          () => gitPlugin.gitActions.commit({ fromAuto: true, mode: "all" }),
+          () => gitPlugin.gitActions.commit({ fromAuto: !isUserTap, mode: "all" }),
           (result: any) => resolve(result)
         );
       });

@@ -268,15 +268,14 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       console.log(`[GitSync Companion] Fast local commit (${source})...`);
       const res = await new Promise((resolve) => {
         var _a2, _b2;
-        if (((_a2 = gitPlugin.promiseQueue) == null ? void 0 : _a2.addTask) && ((_b2 = gitPlugin.gitActions) == null ? void 0 : _b2.commit)) {
-          gitPlugin.promiseQueue.addTask(
-            () => gitPlugin.gitActions.commit({ fromAuto: true, mode: "all" }),
-            (result) => resolve(result)
-          );
-        } else {
-          const executed = this.app.commands.executeCommandById("obsidian-git:commit");
-          resolve(executed ? { status: "fallback-dispatched" } : { status: "failed" });
+        if (!((_a2 = gitPlugin.promiseQueue) == null ? void 0 : _a2.addTask) || !((_b2 = gitPlugin.gitActions) == null ? void 0 : _b2.commit)) {
+          resolve({ status: "unsupported-api" });
+          return;
         }
+        gitPlugin.promiseQueue.addTask(
+          () => gitPlugin.gitActions.commit({ fromAuto: true, mode: "all" }),
+          (result) => resolve(result)
+        );
       });
       const outcome = (res == null ? void 0 : res.status) === "success" ? res.value : res;
       const commitStatus = outcome == null ? void 0 : outcome.status;
@@ -284,7 +283,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
         markDirty();
         return;
       }
-      if (commitStatus === "committed" || commitStatus === "fallback-dispatched") {
+      if (commitStatus === "committed") {
         markCommitted();
         if (isUserTap) {
           new import_obsidian2.Notice("GitSync: Saved locally", 1500);
@@ -336,7 +335,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
   }
   // Idea I1: Full Gold-Standard Sync (Commit 1st -> Pull 2nd -> Push 3rd)
   async triggerCommitAndSync(source = "manual") {
-    var _a, _b;
+    var _a, _b, _c, _d, _e, _f;
     if (this.isSyncing) {
       console.log(`[GitSync Companion] Sync already in progress, ignoring trigger from ${source}.`);
       return;
@@ -354,20 +353,43 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       this.updateFabUI();
       return;
     }
+    let syncCompleted = false;
+    let localCommitCompleted = false;
     try {
       new import_obsidian2.Notice("GitSync: Syncing with GitHub...", 2e3);
-      await new Promise((resolve) => {
-        var _a2, _b2;
-        if (((_a2 = gitPlugin.promiseQueue) == null ? void 0 : _a2.addTask) && ((_b2 = gitPlugin.gitActions) == null ? void 0 : _b2.commitAndSync)) {
-          gitPlugin.promiseQueue.addTask(
-            () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") }),
-            (res) => resolve(res)
+      if (!((_b = gitPlugin.promiseQueue) == null ? void 0 : _b.addTask) || !((_c = gitPlugin.gitActions) == null ? void 0 : _c.commitAndSync)) {
+        throw new Error(
+          "This Obsidian Git version does not expose the action API required by GitSync Companion. Update Obsidian Git."
+        );
+      }
+      const actionResult = await new Promise((resolve) => {
+        gitPlugin.promiseQueue.addTask(
+          () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") }),
+          (res) => resolve(res)
+        );
+      });
+      if ((actionResult == null ? void 0 : actionResult.status) === "success") {
+        const outcome = actionResult.value;
+        if ((outcome == null ? void 0 : outcome.status) === "synced" || (outcome == null ? void 0 : outcome.status) === "nothing-to-push") {
+          syncCompleted = true;
+        } else if ((outcome == null ? void 0 : outcome.status) === "commit-only") {
+          localCommitCompleted = ((_d = outcome.commit) == null ? void 0 : _d.status) === "committed";
+          new import_obsidian2.Notice("GitSync: Local commit completed, but pushing is disabled in Obsidian Git.", 4e3);
+        } else if ((outcome == null ? void 0 : outcome.status) === "skipped") {
+          localCommitCompleted = ((_e = outcome.commit) == null ? void 0 : _e.status) === "committed";
+          new import_obsidian2.Notice(
+            outcome.reason === "push-skipped" ? "GitSync: Local commit may be saved, but remote push was skipped. Check Obsidian Git settings." : "GitSync: Commit was skipped. Review Obsidian Git's notice for details.",
+            4e3
           );
         } else {
-          this.app.commands.executeCommandById("obsidian-git:push");
-          window.setTimeout(() => resolve(null), 1500);
+          new import_obsidian2.Notice("GitSync: Obsidian Git did not confirm a completed sync.", 4e3);
         }
-      });
+      } else {
+        new import_obsidian2.Notice(
+          (actionResult == null ? void 0 : actionResult.status) === "cancelled" ? "GitSync: Synchronization was cancelled." : "GitSync: Obsidian Git reported a synchronization failure.",
+          4e3
+        );
+      }
     } catch (err) {
       console.error("[GitSync Companion] Sync failed:", err);
       new import_obsidian2.Notice(`GitSync error: ${err.message || err}`, 4e3);
@@ -375,25 +397,29 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       this.isSyncing = false;
       if (this.hasEditsDuringSync) {
         this.isDirty = true;
+        this.isCommittedLocally = false;
         this.syncState = "dirty";
         this.updateFabUI();
+      } else if (syncCompleted) {
+        this.isDirty = false;
+        this.isCommittedLocally = false;
+        this.showSuccessFeedback();
       } else {
         let canPush = false;
         try {
-          if ((_b = gitPlugin == null ? void 0 : gitPlugin.gitManager) == null ? void 0 : _b.canPush) {
+          if ((_f = gitPlugin == null ? void 0 : gitPlugin.gitManager) == null ? void 0 : _f.canPush) {
             canPush = await gitPlugin.gitManager.canPush();
           }
         } catch (e) {
         }
-        if (canPush) {
+        if (localCommitCompleted || canPush) {
           this.isDirty = false;
           this.isCommittedLocally = true;
           this.syncState = "committed";
           this.updateFabUI();
         } else {
-          this.isDirty = false;
-          this.isCommittedLocally = false;
-          this.showSuccessFeedback();
+          this.syncState = this.isDirty ? "dirty" : this.isCommittedLocally ? "committed" : "idle";
+          this.updateFabUI();
         }
       }
     }

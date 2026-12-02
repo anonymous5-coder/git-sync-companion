@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -20,23 +22,37 @@ jobs:
           node-version: "20"
           cache: "npm"
 
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: npm ci
 
-      - name: Validate manifest and release tag
+      - name: Validate versions and release tag
         shell: bash
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
           const tag = process.env.GITHUB_REF_NAME;
-          if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) {
+          const versions = {
+            manifest: manifest.version,
+            package: pkg.version,
+            lock: lock.version,
+            lockRoot: lock.packages?.[""]?.version
+          };
+          if (!/^\\d+\\.\\d+\\.\\d+$/.test(manifest.version)) {
             throw new Error(`Invalid manifest version: ${manifest.version}`);
+          }
+          if (Object.values(versions).some((version) => version !== manifest.version)) {
+            throw new Error(`Version mismatch: ${JSON.stringify(versions)}`);
           }
           if (tag !== manifest.version) {
             throw new Error(`Tag ${tag} does not match manifest version ${manifest.version}`);
           }
           NODE
+
+      - name: Type-check TypeScript
+        run: npx --no-install tsc --noEmit
 
       - name: Build plugin
         run: npm run build
@@ -49,9 +65,18 @@ jobs:
             exit 1
           }
 
-      - name: Create Release
+      - name: Attest release artifacts
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Create draft release
         uses: softprops/action-gh-release@v2
         with:
+          draft: true
           files: |
             main.js
             manifest.json

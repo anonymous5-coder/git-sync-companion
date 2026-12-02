@@ -310,7 +310,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
       const actionResult: any = await new Promise((resolve) => {
         gitPlugin.promiseQueue.addTask(
-          () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") }),
+          () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") || source === "desktop-quit" || source === "boot-sync" }),
           (res: any) => resolve(res)
         );
       });

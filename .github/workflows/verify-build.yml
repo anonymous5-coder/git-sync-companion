@@ -1,0 +1,71 @@
+name: Verify Plugin Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Validate package, lockfile, and manifest versions
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+          const versions = {
+            package: pkg.version,
+            lock: lock.version,
+            lockRoot: lock.packages?.[""]?.version,
+            manifest: manifest.version
+          };
+          if (new Set(Object.values(versions)).size !== 1) {
+            throw new Error(`Version mismatch: ${JSON.stringify(versions)}`);
+          }
+          if (manifest.id !== "git-sync-companion") {
+            throw new Error(`Unexpected manifest id: ${manifest.id}`);
+          }
+          NODE
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Type-check TypeScript
+        run: npx --no-install tsc --noEmit
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Upload generated bundle for inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-main-js
+          path: main.js
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Verify generated bundle matches committed main.js
+        run: |
+          git diff --exit-code -- main.js || {
+            echo "::error::The production build differs from committed main.js. Review the generated-main-js artifact, then update and commit the bundle before release."
+            exit 1
+          }

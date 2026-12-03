@@ -124,8 +124,8 @@ export class ObsidianGitAdapter {
     return new Promise((resolve, reject) => {
       try {
         queue.addTask(task, (result) => resolve(result));
-      } catch (error) {
-        reject(error);
+      } catch (error: unknown) {
+        reject(error instanceof Error ? error : new Error(errorMessage(error)));
       }
     });
   }

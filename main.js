@@ -55,41 +55,45 @@ var GitSyncCompanionSettingTab = class extends import_obsidian.PluginSettingTab 
       cls: "setting-item-description"
     });
     new import_obsidian.Setting(containerEl).setName("Show floating action button on mobile").setDesc("Displays a draggable sync button on screen. Tap to commit locally, Hold to full sync.").addToggle(
-      (toggle) => toggle.setValue(this.plugin.settings.showFabOnMobile).onChange(async (val) => {
+      (toggle) => toggle.setValue(this.plugin.settings.showFabOnMobile).onChange((val) => {
         this.plugin.settings.showFabOnMobile = val;
-        await this.plugin.saveSettings();
-        this.plugin.initFab();
+        this.plugin.runDetachedTask("Saving mobile FAB setting", async () => {
+          await this.plugin.saveSettings();
+          this.plugin.initFab();
+        }, true);
       })
     );
     new import_obsidian.Setting(containerEl).setName("Show floating action button on desktop").setDesc("Enable the floating sync button on desktop environments.").addToggle(
-      (toggle) => toggle.setValue(this.plugin.settings.showFabOnDesktop).onChange(async (val) => {
+      (toggle) => toggle.setValue(this.plugin.settings.showFabOnDesktop).onChange((val) => {
         this.plugin.settings.showFabOnDesktop = val;
-        await this.plugin.saveSettings();
-        this.plugin.initFab();
+        this.plugin.runDetachedTask("Saving desktop FAB setting", async () => {
+          await this.plugin.saveSettings();
+          this.plugin.initFab();
+        }, true);
       })
     );
     new import_obsidian.Setting(containerEl).setName("Hold duration for full sync (ms)").setDesc("How long to hold the button to run Obsidian Git's commit-and-sync action. The exact operation order follows its sync settings. A quick tap (< hold duration) commits locally.").addSlider(
-      (slider) => slider.setLimits(400, 1200, 50).setValue(this.plugin.settings.holdDuration || 650).setDynamicTooltip().onChange(async (val) => {
+      (slider) => slider.setLimits(400, 1200, 50).setValue(this.plugin.settings.holdDuration || 650).setDynamicTooltip().onChange((val) => {
         this.plugin.settings.holdDuration = val;
-        await this.plugin.saveSettings();
+        this.plugin.runDetachedTask("Saving hold duration", () => this.plugin.saveSettings(), true);
       })
     );
     new import_obsidian.Setting(containerEl).setName("Boot-time Git sync").setDesc("Attempts Obsidian Git's commit-and-sync action about 2 seconds after startup when changes need syncing. Requires 'Auto pull on boot' to be OFF in Obsidian Git.").addToggle(
-      (toggle) => toggle.setValue(this.plugin.settings.bootSync).onChange(async (val) => {
+      (toggle) => toggle.setValue(this.plugin.settings.bootSync).onChange((val) => {
         this.plugin.settings.bootSync = val;
-        await this.plugin.saveSettings();
+        this.plugin.runDetachedTask("Saving Boot Sync setting", () => this.plugin.saveSettings(), true);
       })
     );
     new import_obsidian.Setting(containerEl).setName("Action on app exit / background").setDesc("Choose what happens when Obsidian is minimized, switched, or closed. The plugin attempts to save the active Markdown view and run the selected action, but Android may terminate the process before either operation completes. Boot Sync may retry persisted changes on the next launch.").addDropdown(
-      (dropdown) => dropdown.addOption("commit", "Local Commit Only (Recommended - best-effort local commit)").addOption("sync", "Full Remote Sync (Commit & Push)").addOption("disabled", "Disabled").setValue(this.plugin.settings.exitAction || "commit").onChange(async (val) => {
+      (dropdown) => dropdown.addOption("commit", "Local Commit Only (Recommended - best-effort local commit)").addOption("sync", "Full Remote Sync (Commit & Push)").addOption("disabled", "Disabled").setValue(this.plugin.settings.exitAction || "commit").onChange((val) => {
         this.plugin.settings.exitAction = val;
-        await this.plugin.saveSettings();
+        this.plugin.runDetachedTask("Saving exit action setting", () => this.plugin.saveSettings(), true);
       })
     );
     new import_obsidian.Setting(containerEl).setName("Haptic feedback").setDesc("Vibrate briefly on tap (single buzz) and hold (dual buzz).").addToggle(
-      (toggle) => toggle.setValue(this.plugin.settings.hapticFeedback).onChange(async (val) => {
+      (toggle) => toggle.setValue(this.plugin.settings.hapticFeedback).onChange((val) => {
         this.plugin.settings.hapticFeedback = val;
-        await this.plugin.saveSettings();
+        this.plugin.runDetachedTask("Saving haptic feedback setting", () => this.plugin.saveSettings(), true);
       })
     );
   }
@@ -226,6 +230,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     this.pendingCommitStartChangeCount = null;
     this.fabEl = null;
     this.successResetTimer = null;
+    this.bootSyncTimer = null;
     this.handleResize = null;
     this.handleVisibilityChange = null;
   }
@@ -236,12 +241,12 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     this.addCommand({
       id: "sync-now",
       name: "Sync Git now (Commit & Push)",
-      callback: () => this.triggerCommitAndSync("command")
+      callback: () => this.runDetachedTask("Sync command", () => this.triggerCommitAndSync("command"), true)
     });
     this.addCommand({
       id: "commit-local-now",
       name: "Commit locally now (Instant save)",
-      callback: () => this.triggerLocalCommit("command")
+      callback: () => this.runDetachedTask("Local commit command", () => this.triggerLocalCommit("command"), true)
     });
     this.addCommand({
       id: "toggle-fab",
@@ -256,13 +261,21 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       this.app.workspace.on("editor-change", () => this.onVaultChange("editor"))
     );
     this.registerEvent(
-      this.app.workspace.on("obsidian-git:refs-changed", () => this.onGitRefsChanged())
+      this.app.workspace.on(
+        "obsidian-git:refs-changed",
+        () => this.runDetachedTask("Git refs refresh", () => this.onGitRefsChanged())
+      )
     );
     this.registerEvent(
-      this.app.workspace.on("obsidian-git:head-change", () => this.onGitRefsChanged())
+      this.app.workspace.on(
+        "obsidian-git:head-change",
+        () => this.runDetachedTask("Git head refresh", () => this.onGitRefsChanged())
+      )
     );
-    this.handleVisibilityChange = async () => {
-      if (document.visibilityState === "hidden") {
+    this.handleVisibilityChange = () => {
+      if (document.visibilityState !== "hidden")
+        return;
+      this.runDetachedTask("Background lifecycle action", async () => {
         await this.flushActiveEditor();
         if (this.settings.exitAction === "commit" && this.isDirty) {
           console.log("[GitSync Companion] App hidden with pending edits. Running local commit sentry...");
@@ -271,7 +284,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
           console.log("[GitSync Companion] App hidden. Triggering full remote sync...");
           await this.triggerCommitAndSync("lifecycle-exit");
         }
-      }
+      });
     };
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
     this.registerEvent(
@@ -302,7 +315,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
         if (tasks && typeof tasks.add === "function") {
           tasks.add(runQuitWork);
         } else {
-          runQuitWork();
+          this.runDetachedTask("Quit handler", runQuitWork);
         }
       })
     );
@@ -319,12 +332,30 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       }
     };
     window.addEventListener("resize", this.handleResize);
-    this.app.workspace.onLayoutReady(async () => {
+    this.app.workspace.onLayoutReady(() => {
       this.initFab();
       if (this.settings.bootSync) {
-        window.setTimeout(() => this.runBootSync(), 2e3);
+        this.bootSyncTimer = window.setTimeout(() => {
+          this.bootSyncTimer = null;
+          this.runDetachedTask("Boot sync", () => this.runBootSync());
+        }, 2e3);
       }
     });
+  }
+  // Run asynchronous work from callbacks that do not observe returned promises.
+  // Both synchronous throws and asynchronous rejections are handled at this boundary.
+  runDetachedTask(label, task, notify = false) {
+    const reportError = (error) => {
+      console.error(`[GitSync Companion] ${label} failed:`, error);
+      if (notify) {
+        new import_obsidian2.Notice(`GitSync Companion: ${label} failed. Check the console for details.`, 4e3);
+      }
+    };
+    try {
+      void task().catch(reportError);
+    } catch (error) {
+      reportError(error);
+    }
   }
   // Helper: Flush active editor in-memory buffer to disk
   async flushActiveEditor() {
@@ -685,7 +716,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
             } catch (e2) {
             }
           }
-          this.triggerCommitAndSync("fab-hold");
+          this.runDetachedTask("FAB hold sync", () => this.triggerCommitAndSync("fab-hold"), true);
         }
       }, duration);
     };
@@ -720,7 +751,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
           bottom: Math.round(window.innerHeight - rect.bottom),
           right: Math.round(window.innerWidth - rect.right)
         };
-        this.saveSettings();
+        this.runDetachedTask("Saving FAB position", () => this.saveSettings(), true);
       } else if (wasHolding) {
         if (this.settings.hapticFeedback && navigator.vibrate) {
           try {
@@ -728,7 +759,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
           } catch (e2) {
           }
         }
-        this.triggerLocalCommit("fab-tap");
+        this.runDetachedTask("FAB local commit", () => this.triggerLocalCommit("fab-tap"), true);
       }
       isDragging = false;
       holdFired = false;
@@ -765,7 +796,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
         if (!mouseDragging) {
           mouseHoldFired = true;
           fab.classList.remove("gitsync-fab-holding");
-          this.triggerCommitAndSync("fab-hold");
+          this.runDetachedTask("FAB hold sync", () => this.triggerCommitAndSync("fab-hold"), true);
         }
       }, duration);
       const onMouseMove = (moveEvent) => {
@@ -798,9 +829,9 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
             bottom: Math.round(window.innerHeight - rect2.bottom),
             right: Math.round(window.innerWidth - rect2.right)
           };
-          this.saveSettings();
+          this.runDetachedTask("Saving FAB position", () => this.saveSettings(), true);
         } else if (!mouseHoldFired) {
-          this.triggerLocalCommit("fab-click");
+          this.runDetachedTask("FAB local commit", () => this.triggerLocalCommit("fab-click"), true);
         }
         mouseDragging = false;
         mouseHoldFired = false;
@@ -825,7 +856,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     } else {
       this.settings.showFabOnDesktop = !this.settings.showFabOnDesktop;
     }
-    this.saveSettings();
+    this.runDetachedTask("Saving FAB settings", () => this.saveSettings(), true);
     this.initFab();
     new import_obsidian2.Notice(`Floating Git Sync Button: ${this.fabEl ? "Enabled" : "Disabled"}`);
   }
@@ -856,6 +887,11 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     }
     if (this.successResetTimer) {
       window.clearTimeout(this.successResetTimer);
+      this.successResetTimer = null;
+    }
+    if (this.bootSyncTimer !== null) {
+      window.clearTimeout(this.bootSyncTimer);
+      this.bootSyncTimer = null;
     }
     this.destroyFab();
   }

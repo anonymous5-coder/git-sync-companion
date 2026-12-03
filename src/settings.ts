@@ -23,10 +23,12 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
       .setName("Show floating action button on mobile")
       .setDesc("Displays a draggable sync button on screen. Tap to commit locally, Hold to full sync.")
       .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.showFabOnMobile).onChange(async (val) => {
+        toggle.setValue(this.plugin.settings.showFabOnMobile).onChange((val) => {
           this.plugin.settings.showFabOnMobile = val;
-          await this.plugin.saveSettings();
-          this.plugin.initFab();
+          this.plugin.runDetachedTask("Saving mobile FAB setting", async () => {
+            await this.plugin.saveSettings();
+            this.plugin.initFab();
+          });
         })
       );
 
@@ -34,10 +36,12 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
       .setName("Show floating action button on desktop")
       .setDesc("Enable the floating sync button on desktop environments.")
       .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.showFabOnDesktop).onChange(async (val) => {
+        toggle.setValue(this.plugin.settings.showFabOnDesktop).onChange((val) => {
           this.plugin.settings.showFabOnDesktop = val;
-          await this.plugin.saveSettings();
-          this.plugin.initFab();
+          this.plugin.runDetachedTask("Saving desktop FAB setting", async () => {
+            await this.plugin.saveSettings();
+            this.plugin.initFab();
+          });
         })
       );
 
@@ -49,9 +53,9 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
           .setLimits(400, 1200, 50)
           .setValue(this.plugin.settings.holdDuration || 650)
           .setDynamicTooltip()
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.holdDuration = val;
-            await this.plugin.saveSettings();
+            this.plugin.runDetachedTask("Saving hold duration", () => this.plugin.saveSettings());
           })
       );
 
@@ -59,9 +63,9 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
       .setName("Boot-time Git sync")
       .setDesc("Attempts Obsidian Git's commit-and-sync action about 2 seconds after startup when changes need syncing. Requires 'Auto pull on boot' to be OFF in Obsidian Git.")
       .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.bootSync).onChange(async (val) => {
+        toggle.setValue(this.plugin.settings.bootSync).onChange((val) => {
           this.plugin.settings.bootSync = val;
-          await this.plugin.saveSettings();
+          this.plugin.runDetachedTask("Saving Boot Sync setting", () => this.plugin.saveSettings());
         })
       );
 
@@ -74,9 +78,9 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
           .addOption("sync", "Full Remote Sync (Commit & Push)")
           .addOption("disabled", "Disabled")
           .setValue(this.plugin.settings.exitAction || "commit")
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.exitAction = val as ExitAction;
-            await this.plugin.saveSettings();
+            this.plugin.runDetachedTask("Saving exit action setting", () => this.plugin.saveSettings());
           })
       );
 
@@ -84,9 +88,9 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
       .setName("Haptic feedback")
       .setDesc("Vibrate briefly on tap (single buzz) and hold (dual buzz).")
       .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.hapticFeedback).onChange(async (val) => {
+        toggle.setValue(this.plugin.settings.hapticFeedback).onChange((val) => {
           this.plugin.settings.hapticFeedback = val;
-          await this.plugin.saveSettings();
+          this.plugin.runDetachedTask("Saving haptic feedback setting", () => this.plugin.saveSettings());
         })
       );
   }

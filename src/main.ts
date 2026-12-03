@@ -44,8 +44,9 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
   fabEl: HTMLElement | null = null;
   successResetTimer: number | null = null;
+  bootSyncTimer: number | null = null;
   handleResize: (() => void) | null = null;
-  handleVisibilityChange: (() => Promise<void>) | null = null;
+  handleVisibilityChange: (() => void) | null = null;
 
   async onload() {
     console.log("[GitSync Companion] Loading plugin v1.2.0 (New-State Dual-Action Architecture)...");
@@ -58,13 +59,13 @@ export default class GitSyncCompanionPlugin extends Plugin {
     this.addCommand({
       id: "sync-now",
       name: "Sync Git now (Commit & Push)",
-      callback: () => this.triggerCommitAndSync("command"),
+      callback: () => this.runDetachedTask("Sync command", () => this.triggerCommitAndSync("command"), true),
     });
 
     this.addCommand({
       id: "commit-local-now",
       name: "Commit locally now (Instant save)",
-      callback: () => this.triggerLocalCommit("command"),
+      callback: () => this.runDetachedTask("Local commit command", () => this.triggerLocalCommit("command"), true),
     });
 
     this.addCommand({
@@ -84,15 +85,20 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
     // 4. Hook obsidian-git events for visual badge updates
     this.registerEvent(
-      this.app.workspace.on("obsidian-git:refs-changed" as any, () => this.onGitRefsChanged())
+      this.app.workspace.on("obsidian-git:refs-changed" as any, () =>
+        this.runDetachedTask("Git refs refresh", () => this.onGitRefsChanged())
+      )
     );
     this.registerEvent(
-      this.app.workspace.on("obsidian-git:head-change" as any, () => this.onGitRefsChanged())
+      this.app.workspace.on("obsidian-git:head-change" as any, () =>
+        this.runDetachedTask("Git head refresh", () => this.onGitRefsChanged())
+      )
     );
 
     // 5. Local-Only Exit Sentry (App Switch, Screen Lock, Minimize, Swipe-Out)
-    this.handleVisibilityChange = async () => {
-      if (document.visibilityState === "hidden") {
+    this.handleVisibilityChange = () => {
+      if (document.visibilityState !== "hidden") return;
+      this.runDetachedTask("Background lifecycle action", async () => {
         await this.flushActiveEditor();
         if (this.settings.exitAction === "commit" && this.isDirty) {
           console.log("[GitSync Companion] App hidden with pending edits. Running local commit sentry...");
@@ -101,7 +107,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           console.log("[GitSync Companion] App hidden. Triggering full remote sync...");
           await this.triggerCommitAndSync("lifecycle-exit");
         }
-      }
+      });
     };
 
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
@@ -136,7 +142,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
         if (tasks && typeof tasks.add === "function") {
           tasks.add(runQuitWork);
         } else {
-          runQuitWork();
+          this.runDetachedTask("Quit handler", runQuitWork);
         }
       })
     );
@@ -157,13 +163,33 @@ export default class GitSyncCompanionPlugin extends Plugin {
     window.addEventListener("resize", this.handleResize);
 
     // 6. Initialize UI & Unified Gold-Standard Boot Engine
-    this.app.workspace.onLayoutReady(async () => {
+    this.app.workspace.onLayoutReady(() => {
       this.initFab();
       if (this.settings.bootSync) {
         // Wait 2.0s for obsidian-git to initialize repository
-        window.setTimeout(() => this.runBootSync(), 2000);
+        this.bootSyncTimer = window.setTimeout(() => {
+          this.bootSyncTimer = null;
+          this.runDetachedTask("Boot sync", () => this.runBootSync());
+        }, 2000);
       }
     });
+  }
+
+  // Run asynchronous work from callbacks that do not observe returned promises.
+  // Both synchronous throws and asynchronous rejections are handled at this boundary.
+  runDetachedTask(label: string, task: () => Promise<unknown>, notify = false): void {
+    const reportError = (error: unknown) => {
+      console.error(`[GitSync Companion] ${label} failed:`, error);
+      if (notify) {
+        new Notice(`GitSync Companion: ${label} failed. Check the console for details.`, 4000);
+      }
+    };
+
+    try {
+      void task().catch(reportError);
+    } catch (error) {
+      reportError(error);
+    }
   }
 
   // Helper: Flush active editor in-memory buffer to disk
@@ -597,7 +623,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
               navigator.vibrate([50, 50, 100]); // Dual buzz for full sync
             } catch {}
           }
-          this.triggerCommitAndSync("fab-hold");
+          this.runDetachedTask("FAB hold sync", () => this.triggerCommitAndSync("fab-hold"), true);
         }
       }, duration);
     };
@@ -638,7 +664,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           bottom: Math.round(window.innerHeight - rect.bottom),
           right: Math.round(window.innerWidth - rect.right),
         };
-        this.saveSettings();
+        this.runDetachedTask("Saving FAB position", () => this.saveSettings());
       } else if (wasHolding) {
         // Short Tap: Local Commit Only
         if (this.settings.hapticFeedback && navigator.vibrate) {
@@ -646,7 +672,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
             navigator.vibrate(40); // Single buzz for local commit
           } catch {}
         }
-        this.triggerLocalCommit("fab-tap");
+        this.runDetachedTask("FAB local commit", () => this.triggerLocalCommit("fab-tap"), true);
       }
       isDragging = false;
       holdFired = false;
@@ -688,7 +714,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
         if (!mouseDragging) {
           mouseHoldFired = true;
           fab.classList.remove("gitsync-fab-holding");
-          this.triggerCommitAndSync("fab-hold");
+          this.runDetachedTask("FAB hold sync", () => this.triggerCommitAndSync("fab-hold"), true);
         }
       }, duration);
 
@@ -722,9 +748,9 @@ export default class GitSyncCompanionPlugin extends Plugin {
             bottom: Math.round(window.innerHeight - rect.bottom),
             right: Math.round(window.innerWidth - rect.right),
           };
-          this.saveSettings();
+          this.runDetachedTask("Saving FAB position", () => this.saveSettings());
         } else if (!mouseHoldFired) {
-          this.triggerLocalCommit("fab-click");
+          this.runDetachedTask("FAB local commit", () => this.triggerLocalCommit("fab-click"), true);
         }
         mouseDragging = false;
         mouseHoldFired = false;
@@ -754,7 +780,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
     } else {
       this.settings.showFabOnDesktop = !this.settings.showFabOnDesktop;
     }
-    this.saveSettings();
+    this.runDetachedTask("Saving FAB settings", () => this.saveSettings());
     this.initFab();
     new Notice(`Floating Git Sync Button: ${this.fabEl ? "Enabled" : "Disabled"}`);
   }
@@ -775,8 +801,13 @@ export default class GitSyncCompanionPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
   }
 
-  async saveSettings() {
-    await this.saveData(this.settings);
+  async saveSettings(): Promise<void> {
+    try {
+      await this.saveData(this.settings);
+    } catch (error) {
+      console.error("[GitSync Companion] Settings save failed:", error);
+      new Notice("GitSync Companion: Unable to save settings. Check the console for details.", 4000);
+    }
   }
 
   onunload() {
@@ -792,6 +823,12 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
     if (this.successResetTimer) {
       window.clearTimeout(this.successResetTimer);
+      this.successResetTimer = null;
+    }
+
+    if (this.bootSyncTimer !== null) {
+      window.clearTimeout(this.bootSyncTimer);
+      this.bootSyncTimer = null;
     }
 
     this.destroyFab();

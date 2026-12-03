@@ -664,7 +664,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           bottom: Math.round(window.innerHeight - rect.bottom),
           right: Math.round(window.innerWidth - rect.right),
         };
-        this.runDetachedTask("Saving FAB position", () => this.saveSettings());
+        this.runDetachedTask("Saving FAB position", () => this.saveSettings(), true);
       } else if (wasHolding) {
         // Short Tap: Local Commit Only
         if (this.settings.hapticFeedback && navigator.vibrate) {
@@ -748,7 +748,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
             bottom: Math.round(window.innerHeight - rect.bottom),
             right: Math.round(window.innerWidth - rect.right),
           };
-          this.runDetachedTask("Saving FAB position", () => this.saveSettings());
+          this.runDetachedTask("Saving FAB position", () => this.saveSettings(), true);
         } else if (!mouseHoldFired) {
           this.runDetachedTask("FAB local commit", () => this.triggerLocalCommit("fab-click"), true);
         }
@@ -780,7 +780,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
     } else {
       this.settings.showFabOnDesktop = !this.settings.showFabOnDesktop;
     }
-    this.runDetachedTask("Saving FAB settings", () => this.saveSettings());
+    this.runDetachedTask("Saving FAB settings", () => this.saveSettings(), true);
     this.initFab();
     new Notice(`Floating Git Sync Button: ${this.fabEl ? "Enabled" : "Disabled"}`);
   }
@@ -802,12 +802,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
   }
 
   async saveSettings(): Promise<void> {
-    try {
-      await this.saveData(this.settings);
-    } catch (error) {
-      console.error("[GitSync Companion] Settings save failed:", error);
-      new Notice("GitSync Companion: Unable to save settings. Check the console for details.", 4000);
-    }
+    await this.saveData(this.settings);
   }
 
   onunload() {

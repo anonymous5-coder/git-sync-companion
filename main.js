@@ -607,7 +607,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
           if (this.settings.hapticFeedback && navigator.vibrate) {
             try {
               navigator.vibrate([50, 50, 100]);
-            } catch (vErr) {
+            } catch (e2) {
             }
           }
           this.triggerCommitAndSync("fab-hold");
@@ -650,7 +650,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
         if (this.settings.hapticFeedback && navigator.vibrate) {
           try {
             navigator.vibrate(40);
-          } catch (vErr) {
+          } catch (e2) {
           }
         }
         this.triggerLocalCommit("fab-tap");

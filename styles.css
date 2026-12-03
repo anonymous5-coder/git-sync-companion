@@ -34,11 +34,11 @@
 }
 
 /* Holding state: visual feedback while pressing down for full sync */
-.gitsync-fab-holding {
-  transform: scale(1.12) !important;
-  border-color: var(--interactive-accent, #7057ff) !important;
-  box-shadow: 0 0 16px rgba(112, 87, 255, 0.65) !important;
-  transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.65s ease !important;
+.gitsync-fab.gitsync-fab-holding {
+  transform: scale(1.12);
+  border-color: var(--interactive-accent, #7057ff);
+  box-shadow: 0 0 16px rgba(112, 87, 255, 0.65);
+  transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.65s ease;
 }
 
 /* 1. Idle & Synced */
@@ -51,8 +51,8 @@
 }
 
 /* 2. Dirty: Unsaved edits in vault (Orange Badge) */
-.gitsync-fab-dirty {
-  opacity: 1.0 !important;
+.gitsync-fab.gitsync-fab-dirty {
+  opacity: 1.0;
   border-color: var(--color-orange, #ff9800);
   box-shadow: 0 4px 16px rgba(255, 152, 0, 0.35);
 }
@@ -72,8 +72,8 @@
 }
 
 /* 3. Committed Locally: Saved to local Git, safe to exit (Blue Badge) */
-.gitsync-fab-committed {
-  opacity: 1.0 !important;
+.gitsync-fab.gitsync-fab-committed {
+  opacity: 1.0;
   border-color: var(--color-blue, #2196f3);
   box-shadow: 0 4px 16px rgba(33, 150, 243, 0.35);
 }
@@ -93,8 +93,8 @@
 }
 
 /* 4. Sync in Progress (Spinning) */
-.gitsync-fab-syncing {
-  opacity: 1.0 !important;
+.gitsync-fab.gitsync-fab-syncing {
+  opacity: 1.0;
   border-color: var(--interactive-accent, #7057ff);
   box-shadow: 0 4px 16px rgba(112, 87, 255, 0.35);
 }
@@ -105,11 +105,11 @@
 }
 
 /* 5. Sync Succeeded (Green Checkmark) */
-.gitsync-fab-success {
-  opacity: 1.0 !important;
-  border-color: var(--color-green, #43a047) !important;
-  box-shadow: 0 4px 16px rgba(67, 160, 71, 0.4) !important;
-  color: var(--color-green, #43a047) !important;
+.gitsync-fab.gitsync-fab-success {
+  opacity: 1.0;
+  border-color: var(--color-green, #43a047);
+  box-shadow: 0 4px 16px rgba(67, 160, 71, 0.4);
+  color: var(--color-green, #43a047);
 }
 
 /* Keyframes */

@@ -1,4 +1,5 @@
 import { App, PluginSettingTab } from "obsidian";
+import type { SettingDefinitionItem } from "obsidian";
 import type GitSyncCompanionPlugin from "./main";
 import type { ExitAction } from "./types";
 
@@ -10,7 +11,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
-  getSettingDefinitions() {
+  getSettingDefinitions(): SettingDefinitionItem[] {
     return [
       {
         name: "Show floating action button on mobile",

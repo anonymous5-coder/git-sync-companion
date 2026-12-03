@@ -171,7 +171,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
       if (activeView && typeof (activeView as any).save === "function") {
         await (activeView as any).save();
       }
-    } catch (e) {}
+    } catch {}
   }
 
   onVaultChange(type: string) {
@@ -250,7 +250,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           if (gitPlugin?.gitManager?.canPush) {
             canPush = await gitPlugin.gitManager.canPush();
           }
-        } catch (e) {}
+        } catch {}
 
         if (this.changeCount !== changeCountBefore) {
           markDirty();
@@ -383,7 +383,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           if (gitPlugin?.gitManager?.canPush) {
             canPush = await gitPlugin.gitManager.canPush();
           }
-        } catch (e) {}
+        } catch {}
 
         if (localCommitCompleted || canPush) {
           this.isDirty = false;
@@ -419,10 +419,10 @@ export default class GitSyncCompanionPlugin extends Plugin {
           (status.staged && status.staged.length > 0) ||
           (status.not_added && status.not_added.length > 0)
         );
-      } catch (e) {}
+      } catch {}
       try {
         hasUnpushed = await gitPlugin.gitManager.canPush();
-      } catch (e) {}
+      } catch {}
 
       if (!hasUncommitted && !hasUnpushed) {
         console.log("[GitSync Companion] Boot: Nothing to sync. Vault clean & remote up to date.");
@@ -481,7 +481,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           this.updateFabUI();
           return;
         }
-      } catch (e) {}
+      } catch {}
     }
 
     if (
@@ -606,7 +606,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
           if (this.settings.hapticFeedback && navigator.vibrate) {
             try {
               navigator.vibrate([50, 50, 100]); // Dual buzz for full sync
-            } catch (vErr) {}
+            } catch {}
           }
           this.triggerCommitAndSync("fab-hold");
         }
@@ -655,7 +655,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
         if (this.settings.hapticFeedback && navigator.vibrate) {
           try {
             navigator.vibrate(40); // Single buzz for local commit
-          } catch (vErr) {}
+          } catch {}
         }
         this.triggerLocalCommit("fab-tap");
       }

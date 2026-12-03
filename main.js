@@ -50,7 +50,6 @@ var GitSyncCompanionSettingTab = class extends import_obsidian.PluginSettingTab 
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    new import_obsidian.Setting(containerEl).setName("General").setHeading();
     containerEl.createEl("p", {
       text: "Companion for Obsidian Git. Tap to commit locally or hold to run its commit-and-sync action. Background and quit commits are best-effort; Android may terminate the app before they finish.",
       cls: "setting-item-description"

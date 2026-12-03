@@ -28,7 +28,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
           this.plugin.runDetachedTask("Saving mobile FAB setting", async () => {
             await this.plugin.saveSettings();
             this.plugin.initFab();
-          });
+          }, true);
         })
       );
 
@@ -41,7 +41,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
           this.plugin.runDetachedTask("Saving desktop FAB setting", async () => {
             await this.plugin.saveSettings();
             this.plugin.initFab();
-          });
+          }, true);
         })
       );
 
@@ -55,7 +55,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
           .setDynamicTooltip()
           .onChange((val) => {
             this.plugin.settings.holdDuration = val;
-            this.plugin.runDetachedTask("Saving hold duration", () => this.plugin.saveSettings());
+            this.plugin.runDetachedTask("Saving hold duration", () => this.plugin.saveSettings(), true);
           })
       );
 
@@ -65,7 +65,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.bootSync).onChange((val) => {
           this.plugin.settings.bootSync = val;
-          this.plugin.runDetachedTask("Saving Boot Sync setting", () => this.plugin.saveSettings());
+          this.plugin.runDetachedTask("Saving Boot Sync setting", () => this.plugin.saveSettings(), true);
         })
       );
 
@@ -80,7 +80,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.exitAction || "commit")
           .onChange((val) => {
             this.plugin.settings.exitAction = val as ExitAction;
-            this.plugin.runDetachedTask("Saving exit action setting", () => this.plugin.saveSettings());
+            this.plugin.runDetachedTask("Saving exit action setting", () => this.plugin.saveSettings(), true);
           })
       );
 
@@ -90,7 +90,7 @@ export class GitSyncCompanionSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.hapticFeedback).onChange((val) => {
           this.plugin.settings.hapticFeedback = val;
-          this.plugin.runDetachedTask("Saving haptic feedback setting", () => this.plugin.saveSettings());
+          this.plugin.runDetachedTask("Saving haptic feedback setting", () => this.plugin.saveSettings(), true);
         })
       );
   }

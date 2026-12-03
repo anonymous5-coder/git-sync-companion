@@ -2,13 +2,32 @@ import { Plugin, Notice, Platform, MarkdownView, Tasks } from "obsidian";
 import { GitSyncCompanionSettings, DEFAULT_SETTINGS, SyncState } from "./types";
 import { GitSyncCompanionSettingTab } from "./settings";
 
-const ICON_GIT_SYNC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
-</svg>`;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-const ICON_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-  <polyline points="20 6 9 17 4 12"/>
-</svg>`;
+function createFabIcon(kind: "sync" | "check"): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", kind === "check" ? "2.5" : "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+
+  if (kind === "check") {
+    const polyline = document.createElementNS(SVG_NS, "polyline");
+    polyline.setAttribute("points", "20 6 9 17 4 12");
+    svg.appendChild(polyline);
+  } else {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute(
+      "d",
+      "M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"
+    );
+    svg.appendChild(path);
+  }
+
+  return svg;
+}
 
 export default class GitSyncCompanionPlugin extends Plugin {
   settings: GitSyncCompanionSettings;
@@ -484,7 +503,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
     this.syncState = "success";
     this.fabEl.className = "gitsync-fab gitsync-fab-success";
-    this.fabEl.innerHTML = ICON_CHECK;
+    this.fabEl.replaceChildren(createFabIcon("check"));
 
     if (this.successResetTimer) {
       window.clearTimeout(this.successResetTimer);
@@ -502,24 +521,26 @@ export default class GitSyncCompanionPlugin extends Plugin {
     switch (this.syncState) {
       case "syncing":
         this.fabEl.className = "gitsync-fab gitsync-fab-syncing";
-        this.fabEl.innerHTML = ICON_GIT_SYNC;
+        this.fabEl.replaceChildren(createFabIcon("sync"));
         break;
       case "dirty":
         this.fabEl.className = "gitsync-fab gitsync-fab-dirty";
-        this.fabEl.innerHTML = `${ICON_GIT_SYNC}<div class="gitsync-fab-badge-orange"></div>`;
+        this.fabEl.replaceChildren(createFabIcon("sync"));
+        this.fabEl.createDiv({ cls: "gitsync-fab-badge-orange" });
         break;
       case "committed":
         this.fabEl.className = "gitsync-fab gitsync-fab-committed";
-        this.fabEl.innerHTML = `${ICON_GIT_SYNC}<div class="gitsync-fab-badge-blue"></div>`;
+        this.fabEl.replaceChildren(createFabIcon("sync"));
+        this.fabEl.createDiv({ cls: "gitsync-fab-badge-blue" });
         break;
       case "success":
         this.fabEl.className = "gitsync-fab gitsync-fab-success";
-        this.fabEl.innerHTML = ICON_CHECK;
+        this.fabEl.replaceChildren(createFabIcon("check"));
         break;
       case "idle":
       default:
         this.fabEl.className = "gitsync-fab gitsync-fab-idle";
-        this.fabEl.innerHTML = ICON_GIT_SYNC;
+        this.fabEl.replaceChildren(createFabIcon("sync"));
         break;
     }
   }
@@ -537,10 +558,9 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
     if (this.fabEl) return;
 
-    const fab = document.createElement("div");
-    fab.className = "gitsync-fab gitsync-fab-idle";
+    const fab = document.body.createDiv({ cls: "gitsync-fab gitsync-fab-idle" });
     fab.setAttribute("aria-label", "GitSync: Tap to commit locally, Hold to full sync");
-    fab.innerHTML = ICON_GIT_SYNC;
+    fab.replaceChildren(createFabIcon("sync"));
 
     const { bottom, right } = this.settings.fabPosition || { bottom: 85, right: 20 };
     fab.style.bottom = `${bottom}px`;

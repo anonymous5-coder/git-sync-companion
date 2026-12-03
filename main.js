@@ -207,7 +207,7 @@ var ObsidianGitAdapter = class _ObsidianGitAdapter {
       try {
         queue.addTask(task, (result) => resolve(result));
       } catch (error) {
-        reject(error);
+        reject(error instanceof Error ? error : new Error(errorMessage(error)));
       }
     });
   }

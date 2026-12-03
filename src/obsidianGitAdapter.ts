@@ -116,13 +116,14 @@ export class ObsidianGitAdapter {
   }
 
   private enqueue(task: () => Promise<unknown>): Promise<unknown> {
-    if (!this.queue) {
+    const queue = this.queue;
+    if (!queue) {
       return Promise.reject(new Error("Obsidian Git promise queue is unavailable."));
     }
 
     return new Promise((resolve, reject) => {
       try {
-        this.queue.addTask(task, (result) => resolve(result));
+        queue.addTask(task, (result) => resolve(result));
       } catch (error) {
         reject(error);
       }

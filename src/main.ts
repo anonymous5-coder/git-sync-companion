@@ -194,12 +194,10 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
   // Helper: Flush active editor in-memory buffer to disk
   async flushActiveEditor(): Promise<void> {
-    try {
-      const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-      if (activeView && typeof (activeView as any).save === "function") {
-        await (activeView as any).save();
-      }
-    } catch {}
+    const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (activeView && typeof (activeView as any).save === "function") {
+      await (activeView as any).save();
+    }
   }
 
   onVaultChange(type: string) {
@@ -267,22 +265,26 @@ export default class GitSyncCompanionPlugin extends Plugin {
       }
 
       if (commitStatus === "nothing-to-commit") {
-        let canPush = false;
+        let canPush: boolean | null = null;
         try {
           canPush = (await gitAdapter.canPush()) === true;
-        } catch {}
+        } catch (error) {
+          console.warn("[GitSync Companion] Could not verify pending remote commits after a no-op local commit:", error);
+        }
 
         if (this.changeCount !== changeCountBefore) {
           markDirty();
-        } else if (canPush) {
+        } else if (canPush === true) {
           markCommitted();
-        } else {
+        } else if (canPush === false) {
           this.isDirty = false;
           this.isCommittedLocally = false;
           if (this.syncState !== "success") {
             this.syncState = "idle";
             this.updateFabUI();
           }
+        } else if (isUserTap) {
+          new Notice("GitSync: Local commit status could not be confirmed.", 3000);
         }
         return;
       }
@@ -402,7 +404,9 @@ export default class GitSyncCompanionPlugin extends Plugin {
         let canPush = false;
         try {
           canPush = (await gitAdapter.canPush()) === true;
-        } catch {}
+        } catch (error) {
+          console.warn("[GitSync Companion] Could not verify pending remote commits after synchronization:", error);
+        }
 
         if (localCommitCompleted || canPush) {
           this.isDirty = false;
@@ -431,21 +435,30 @@ export default class GitSyncCompanionPlugin extends Plugin {
       // Pre-flight check: determine what work exists
       let hasUncommitted = false;
       let hasUnpushed = false;
+      let preflightFailed = false;
       try {
         const status = await gitAdapter.status();
         hasUncommitted = hasUncommittedChanges(status);
-      } catch {}
+      } catch (error) {
+        preflightFailed = true;
+        console.warn("[GitSync Companion] Boot Sync could not inspect uncommitted changes:", error);
+      }
       try {
         hasUnpushed = (await gitAdapter.canPush()) === true;
-      } catch {}
+      } catch (error) {
+        preflightFailed = true;
+        console.warn("[GitSync Companion] Boot Sync could not inspect pending remote commits:", error);
+      }
 
-      if (!hasUncommitted && !hasUnpushed) {
+      if (!hasUncommitted && !hasUnpushed && !preflightFailed) {
         console.log("[GitSync Companion] Boot: Nothing to sync. Vault clean & remote up to date.");
         return;
       }
 
       // Show notice based on what needs syncing
-      if (hasUncommitted && hasUnpushed) {
+      if (preflightFailed) {
+        new Notice("GitSync: Boot sync — preflight incomplete; attempting configured sync...", 3000);
+      } else if (hasUncommitted && hasUnpushed) {
         new Notice("GitSync: Boot sync — securing edits & pushing pending commits...", 3000);
       } else if (hasUncommitted) {
         new Notice("GitSync: Boot sync — securing uncommitted edits...", 3000);
@@ -496,7 +509,10 @@ export default class GitSyncCompanionPlugin extends Plugin {
           this.updateFabUI();
           return;
         }
-      } catch {}
+      } catch (error) {
+        console.warn("[GitSync Companion] Could not verify remote state after Git refs changed:", error);
+        return;
+      }
     }
 
     if (
@@ -621,7 +637,9 @@ export default class GitSyncCompanionPlugin extends Plugin {
           if (this.settings.hapticFeedback && navigator.vibrate) {
             try {
               navigator.vibrate([50, 50, 100]); // Dual buzz for full sync
-            } catch {}
+            } catch {
+              // Haptic feedback is optional; a vibration failure must not block synchronization.
+            }
           }
           this.runDetachedTask("FAB hold sync", () => this.triggerCommitAndSync("fab-hold"), true);
         }
@@ -670,7 +688,9 @@ export default class GitSyncCompanionPlugin extends Plugin {
         if (this.settings.hapticFeedback && navigator.vibrate) {
           try {
             navigator.vibrate(40); // Single buzz for local commit
-          } catch {}
+          } catch {
+            // Haptic feedback is optional; a vibration failure must not block local commit.
+          }
         }
         this.runDetachedTask("FAB local commit", () => this.triggerLocalCommit("fab-tap"), true);
       }

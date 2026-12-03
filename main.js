@@ -95,6 +95,100 @@ var GitSyncCompanionSettingTab = class extends import_obsidian.PluginSettingTab 
   }
 };
 
+// src/obsidianGitAdapter.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function hasMethod(value, method) {
+  return value !== null && typeof value[method] === "function";
+}
+var ObsidianGitAdapter = class _ObsidianGitAdapter {
+  constructor(plugin) {
+    const queue = plugin.promiseQueue;
+    this.queue = isRecord(queue) && typeof queue.addTask === "function" ? queue : null;
+    const actions = plugin.gitActions;
+    this.actions = isRecord(actions) ? actions : null;
+    const manager = plugin.gitManager;
+    this.manager = isRecord(manager) ? manager : null;
+  }
+  static fromApp(app) {
+    if (!isRecord(app))
+      return null;
+    const plugins = app.plugins;
+    if (!isRecord(plugins) || typeof plugins.getPlugin !== "function") {
+      return null;
+    }
+    const getPlugin = plugins.getPlugin;
+    const plugin = getPlugin.call(plugins, "obsidian-git");
+    return isRecord(plugin) ? new _ObsidianGitAdapter(plugin) : null;
+  }
+  get hasGitManager() {
+    return this.manager !== null;
+  }
+  get supportsCommit() {
+    return this.queue !== null && hasMethod(this.actions, "commit");
+  }
+  get supportsCommitAndSync() {
+    return this.queue !== null && hasMethod(this.actions, "commitAndSync");
+  }
+  async commit(options) {
+    if (!this.supportsCommit || !this.queue || !this.actions) {
+      throw new Error("Obsidian Git commit interface is unavailable.");
+    }
+    const actions = this.actions;
+    return this.enqueue(() => Promise.resolve(actions.commit(options)));
+  }
+  async commitAndSync(options) {
+    if (!this.supportsCommitAndSync || !this.queue || !this.actions) {
+      throw new Error("Obsidian Git commit-and-sync interface is unavailable.");
+    }
+    const actions = this.actions;
+    return this.enqueue(() => Promise.resolve(actions.commitAndSync(options)));
+  }
+  async canPush() {
+    var _a;
+    if (!hasMethod(this.manager, "canPush") || !this.manager) {
+      return void 0;
+    }
+    const manager = this.manager;
+    const result = await ((_a = manager.canPush) == null ? void 0 : _a.call(manager));
+    return typeof result === "boolean" ? result : void 0;
+  }
+  async status() {
+    var _a;
+    if (!hasMethod(this.manager, "status") || !this.manager) {
+      throw new Error("Obsidian Git status interface is unavailable.");
+    }
+    const manager = this.manager;
+    return (_a = manager.status) == null ? void 0 : _a.call(manager);
+  }
+  enqueue(task) {
+    const queue = this.queue;
+    if (!queue) {
+      return Promise.reject(new Error("Obsidian Git promise queue is unavailable."));
+    }
+    return new Promise((resolve, reject) => {
+      try {
+        queue.addTask(task, (result) => resolve(result));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+};
+function hasUncommittedChanges(status) {
+  if (!isRecord(status) || !Array.isArray(status.changed) || !Array.isArray(status.staged) || !Array.isArray(status.not_added)) {
+    throw new Error("Obsidian Git returned an unexpected repository status shape.");
+  }
+  return status.changed.length > 0 || status.staged.length > 0 || status.not_added.length > 0;
+}
+function isRecordValue(value) {
+  return isRecord(value);
+}
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 // src/main.ts
 var SVG_NS = "http://www.w3.org/2000/svg";
 function createFabIcon(kind) {
@@ -255,12 +349,11 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
   }
   // Idea I1 & I5: Fast Local Commit (Zero Network, Offline Durability)
   async triggerLocalCommit(source = "manual") {
-    var _a, _b;
     if (this.isSyncing)
       return;
     await this.flushActiveEditor();
-    const gitPlugin = (_a = this.app.plugins) == null ? void 0 : _a.getPlugin("obsidian-git");
-    if (!gitPlugin)
+    const gitAdapter = ObsidianGitAdapter.fromApp(this.app);
+    if (!gitAdapter)
       return;
     const isUserTap = source !== "lifecycle-exit" && source !== "desktop-quit";
     const changeCountBefore = this.changeCount;
@@ -282,19 +375,9 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     };
     try {
       console.log(`[GitSync Companion] Fast local commit (${source})...`);
-      const res = await new Promise((resolve) => {
-        var _a2, _b2;
-        if (!((_a2 = gitPlugin.promiseQueue) == null ? void 0 : _a2.addTask) || !((_b2 = gitPlugin.gitActions) == null ? void 0 : _b2.commit)) {
-          resolve({ status: "unsupported-api" });
-          return;
-        }
-        gitPlugin.promiseQueue.addTask(
-          () => gitPlugin.gitActions.commit({ fromAuto: !isUserTap, mode: "all" }),
-          (result) => resolve(result)
-        );
-      });
-      const outcome = (res == null ? void 0 : res.status) === "success" ? res.value : res;
-      const commitStatus = outcome == null ? void 0 : outcome.status;
+      const res = gitAdapter.supportsCommit ? await gitAdapter.commit({ fromAuto: !isUserTap, mode: "all" }) : { status: "unsupported-api" };
+      const outcome = isRecordValue(res) && res.status === "success" ? res.value : res;
+      const commitStatus = isRecordValue(outcome) ? outcome.status : void 0;
       if (this.changeCount !== changeCountBefore) {
         markDirty();
         return;
@@ -309,9 +392,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       if (commitStatus === "nothing-to-commit") {
         let canPush = false;
         try {
-          if ((_b = gitPlugin == null ? void 0 : gitPlugin.gitManager) == null ? void 0 : _b.canPush) {
-            canPush = await gitPlugin.gitManager.canPush();
-          }
+          canPush = await gitAdapter.canPush() === true;
         } catch (e) {
         }
         if (this.changeCount !== changeCountBefore) {
@@ -330,7 +411,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       }
       markDirty();
       if (isUserTap) {
-        const reason = (outcome == null ? void 0 : outcome.reason) ? ` (${outcome.reason})` : "";
+        const reason = isRecordValue(outcome) && typeof outcome.reason === "string" ? ` (${outcome.reason})` : "";
         new import_obsidian2.Notice(
           commitStatus === "skipped" ? `GitSync: Local commit skipped${reason}` : "GitSync: Local commit failed",
           3e3
@@ -340,7 +421,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       console.error("[GitSync Companion] Local commit failed:", err);
       markDirty();
       if (isUserTap) {
-        new import_obsidian2.Notice(`GitSync: Local commit failed (${(err == null ? void 0 : err.message) || err})`, 3e3);
+        new import_obsidian2.Notice(`GitSync: Local commit failed (${errorMessage(err)})`, 3e3);
       }
     } finally {
       this.pendingLocalCommits = Math.max(0, this.pendingLocalCommits - 1);
@@ -351,7 +432,6 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
   }
   // Idea I1: Full synchronization delegated to Obsidian Git's configured commitAndSync action.
   async triggerCommitAndSync(source = "manual") {
-    var _a, _b, _c, _d, _e, _f;
     if (this.isSyncing) {
       console.log(`[GitSync Companion] Sync already in progress, ignoring trigger from ${source}.`);
       return;
@@ -361,8 +441,8 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     this.hasEditsDuringSync = false;
     this.syncState = "syncing";
     this.updateFabUI();
-    const gitPlugin = (_a = this.app.plugins) == null ? void 0 : _a.getPlugin("obsidian-git");
-    if (!gitPlugin) {
+    const gitAdapter = ObsidianGitAdapter.fromApp(this.app);
+    if (!gitAdapter) {
       new import_obsidian2.Notice("GitSync Companion: 'obsidian-git' is not active.");
       this.isSyncing = false;
       this.syncState = this.isDirty ? "dirty" : "idle";
@@ -373,28 +453,27 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     let localCommitCompleted = false;
     try {
       new import_obsidian2.Notice("GitSync: Syncing with GitHub...", 2e3);
-      if (!((_b = gitPlugin.promiseQueue) == null ? void 0 : _b.addTask) || !((_c = gitPlugin.gitActions) == null ? void 0 : _c.commitAndSync)) {
+      if (!gitAdapter.supportsCommitAndSync) {
         throw new Error(
           "The installed Obsidian Git build does not expose the internal action interfaces required by GitSync Companion. This build is not compatible with the current integration."
         );
       }
-      const actionResult = await new Promise((resolve) => {
-        gitPlugin.promiseQueue.addTask(
-          () => gitPlugin.gitActions.commitAndSync({ fromAutoBackup: source.startsWith("lifecycle") || source === "desktop-quit" || source === "boot-sync" }),
-          (res) => resolve(res)
-        );
+      const actionResult = await gitAdapter.commitAndSync({
+        fromAutoBackup: source.startsWith("lifecycle") || source === "desktop-quit" || source === "boot-sync"
       });
-      if ((actionResult == null ? void 0 : actionResult.status) === "success") {
+      if (isRecordValue(actionResult) && actionResult.status === "success") {
         const outcome = actionResult.value;
-        if ((outcome == null ? void 0 : outcome.status) === "synced" || (outcome == null ? void 0 : outcome.status) === "nothing-to-push") {
+        const outcomeStatus = isRecordValue(outcome) ? outcome.status : void 0;
+        const commitResult = isRecordValue(outcome) ? outcome.commit : void 0;
+        localCommitCompleted = isRecordValue(commitResult) && commitResult.status === "committed";
+        if (outcomeStatus === "synced" || outcomeStatus === "nothing-to-push") {
           syncCompleted = true;
-        } else if ((outcome == null ? void 0 : outcome.status) === "commit-only") {
-          localCommitCompleted = ((_d = outcome.commit) == null ? void 0 : _d.status) === "committed";
+        } else if (outcomeStatus === "commit-only") {
           new import_obsidian2.Notice("GitSync: Local commit completed, but pushing is disabled in Obsidian Git.", 4e3);
-        } else if ((outcome == null ? void 0 : outcome.status) === "skipped") {
-          localCommitCompleted = ((_e = outcome.commit) == null ? void 0 : _e.status) === "committed";
+        } else if (outcomeStatus === "skipped") {
+          const reason = isRecordValue(outcome) ? outcome.reason : void 0;
           new import_obsidian2.Notice(
-            outcome.reason === "push-skipped" ? "GitSync: Local commit may be saved, but remote push was skipped. Check Obsidian Git settings." : "GitSync: Commit was skipped. Review Obsidian Git's notice for details.",
+            reason === "push-skipped" ? "GitSync: Local commit may be saved, but remote push was skipped. Check Obsidian Git settings." : "GitSync: Commit was skipped. Review Obsidian Git's notice for details.",
             4e3
           );
         } else {
@@ -402,13 +481,13 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
         }
       } else {
         new import_obsidian2.Notice(
-          (actionResult == null ? void 0 : actionResult.status) === "cancelled" ? "GitSync: Synchronization was cancelled." : "GitSync: Obsidian Git reported a synchronization failure.",
+          isRecordValue(actionResult) && actionResult.status === "cancelled" ? "GitSync: Synchronization was cancelled." : "GitSync: Obsidian Git reported a synchronization failure.",
           4e3
         );
       }
     } catch (err) {
       console.error("[GitSync Companion] Sync failed:", err);
-      new import_obsidian2.Notice(`GitSync error: ${err.message || err}`, 4e3);
+      new import_obsidian2.Notice(`GitSync error: ${errorMessage(err)}`, 4e3);
     } finally {
       this.isSyncing = false;
       if (this.hasEditsDuringSync) {
@@ -423,9 +502,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       } else {
         let canPush = false;
         try {
-          if ((_f = gitPlugin == null ? void 0 : gitPlugin.gitManager) == null ? void 0 : _f.canPush) {
-            canPush = await gitPlugin.gitManager.canPush();
-          }
+          canPush = await gitAdapter.canPush() === true;
         } catch (e) {
         }
         if (localCommitCompleted || canPush) {
@@ -444,23 +521,22 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
   // Uses the same queued Obsidian Git commitAndSync action as the hold-sync FAB action.
   // Obsidian Git controls the operation order through its configured sync method and settings.
   async runBootSync() {
-    var _a;
     if (!this.settings.bootSync)
       return;
-    const gitPlugin = (_a = this.app.plugins) == null ? void 0 : _a.getPlugin("obsidian-git");
-    if (!(gitPlugin == null ? void 0 : gitPlugin.gitManager))
+    const gitAdapter = ObsidianGitAdapter.fromApp(this.app);
+    if (!(gitAdapter == null ? void 0 : gitAdapter.hasGitManager))
       return;
     try {
       console.log("[GitSync Companion] Running Gold-Standard boot sync...");
       let hasUncommitted = false;
       let hasUnpushed = false;
       try {
-        const status = await gitPlugin.gitManager.status();
-        hasUncommitted = status && (status.changed && status.changed.length > 0 || status.staged && status.staged.length > 0 || status.not_added && status.not_added.length > 0);
+        const status = await gitAdapter.status();
+        hasUncommitted = hasUncommittedChanges(status);
       } catch (e) {
       }
       try {
-        hasUnpushed = await gitPlugin.gitManager.canPush();
+        hasUnpushed = await gitAdapter.canPush() === true;
       } catch (e) {
       }
       if (!hasUncommitted && !hasUnpushed) {
@@ -477,11 +553,10 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       await this.triggerCommitAndSync("boot-sync");
     } catch (err) {
       console.error("[GitSync Companion] Boot sync error:", err);
-      new import_obsidian2.Notice(`GitSync Boot error: ${err.message || err}`, 4e3);
+      new import_obsidian2.Notice(`GitSync Boot error: ${errorMessage(err)}`, 4e3);
     }
   }
   async onGitRefsChanged() {
-    var _a, _b;
     if (this.isSyncing)
       return;
     const refsStartChangeCount = this.changeCount;
@@ -489,10 +564,10 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     if (commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount) {
       return;
     }
-    const gitPlugin = (_a = this.app.plugins) == null ? void 0 : _a.getPlugin("obsidian-git");
-    if ((_b = gitPlugin == null ? void 0 : gitPlugin.gitManager) == null ? void 0 : _b.canPush) {
+    const gitAdapter = ObsidianGitAdapter.fromApp(this.app);
+    if (gitAdapter) {
       try {
-        const canPush = await gitPlugin.gitManager.canPush();
+        const canPush = await gitAdapter.canPush() === true;
         if (this.isSyncing || this.changeCount !== refsStartChangeCount || commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount) {
           return;
         }

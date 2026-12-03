@@ -227,6 +227,19 @@ function errorMessage(error) {
 
 // src/main.ts
 var SVG_NS = "http://www.w3.org/2000/svg";
+function registerInternalWorkspaceEvent(workspaceValue, eventName, callback) {
+  if (!isRecordValue(workspaceValue) || typeof workspaceValue.on !== "function") {
+    throw new Error("Obsidian workspace event registration is unavailable.");
+  }
+  const register = workspaceValue.on;
+  return register.call(workspaceValue, eventName, callback);
+}
+function hasSaveMethod(value) {
+  return isRecordValue(value) && typeof value.save === "function";
+}
+function isFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
 function createFabIcon(kind) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -267,7 +280,6 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     this.handleVisibilityChange = null;
   }
   async onload() {
-    console.log("[GitSync Companion] Loading plugin v1.2.0 (New-State Dual-Action Architecture)...");
     await this.loadSettings();
     this.addSettingTab(new GitSyncCompanionSettingTab(this.app, this));
     this.addCommand({
@@ -290,16 +302,22 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     this.registerEvent(this.app.vault.on("delete", () => this.onVaultChange("delete")));
     this.registerEvent(this.app.vault.on("rename", () => this.onVaultChange("rename")));
     this.registerEvent(
-      this.app.workspace.on("editor-change", () => this.onVaultChange("editor"))
+      registerInternalWorkspaceEvent(
+        this.app.workspace,
+        "editor-change",
+        () => this.onVaultChange("editor")
+      )
     );
     this.registerEvent(
-      this.app.workspace.on(
+      registerInternalWorkspaceEvent(
+        this.app.workspace,
         "obsidian-git:refs-changed",
         () => this.runDetachedTask("Git refs refresh", () => this.onGitRefsChanged())
       )
     );
     this.registerEvent(
-      this.app.workspace.on(
+      registerInternalWorkspaceEvent(
+        this.app.workspace,
         "obsidian-git:head-change",
         () => this.runDetachedTask("Git head refresh", () => this.onGitRefsChanged())
       )
@@ -310,10 +328,8 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       this.runDetachedTask("Background lifecycle action", async () => {
         await this.flushActiveEditor();
         if (this.settings.exitAction === "commit" && this.isDirty) {
-          console.log("[GitSync Companion] App hidden with pending edits. Running local commit sentry...");
           await this.triggerLocalCommit("lifecycle-exit");
         } else if (this.settings.exitAction === "sync" && (this.isDirty || this.isCommittedLocally)) {
-          console.log("[GitSync Companion] App hidden. Triggering full remote sync...");
           await this.triggerCommitAndSync("lifecycle-exit");
         }
       });
@@ -392,7 +408,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
   // Helper: Flush active editor in-memory buffer to disk
   async flushActiveEditor() {
     const activeView = this.app.workspace.getActiveViewOfType(import_obsidian2.MarkdownView);
-    if (activeView && typeof activeView.save === "function") {
+    if (hasSaveMethod(activeView)) {
       await activeView.save();
     }
   }
@@ -434,7 +450,6 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       this.updateFabUI();
     };
     try {
-      console.log(`[GitSync Companion] Fast local commit (${source})...`);
       const res = gitAdapter.supportsCommit ? await gitAdapter.commit({ fromAuto: !isUserTap, mode: "all" }) : { status: "unsupported-api" };
       const outcome = isRecordValue(res) && res.status === "success" ? res.value : res;
       const commitStatus = isRecordValue(outcome) ? outcome.status : void 0;
@@ -496,7 +511,6 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
   // Idea I1: Full synchronization delegated to Obsidian Git's configured commitAndSync action.
   async triggerCommitAndSync(source = "manual") {
     if (this.isSyncing) {
-      console.log(`[GitSync Companion] Sync already in progress, ignoring trigger from ${source}.`);
       return;
     }
     await this.flushActiveEditor();
@@ -591,7 +605,6 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     if (!(gitAdapter == null ? void 0 : gitAdapter.hasGitManager))
       return;
     try {
-      console.log("[GitSync Companion] Running Gold-Standard boot sync...");
       let hasUncommitted = false;
       let hasUnpushed = false;
       let preflightFailed = false;
@@ -609,7 +622,6 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
         console.warn("[GitSync Companion] Boot Sync could not inspect pending remote commits:", error);
       }
       if (!hasUncommitted && !hasUnpushed && !preflightFailed) {
-        console.log("[GitSync Companion] Boot: Nothing to sync. Vault clean & remote up to date.");
         return;
       }
       if (preflightFailed) {
@@ -903,7 +915,8 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     new import_obsidian2.Notice(`Floating Git Sync Button: ${this.fabEl ? "Enabled" : "Disabled"}`);
   }
   async loadSettings() {
-    const loaded = await this.loadData() || {};
+    const rawSettings = await this.loadData();
+    const loaded = isRecordValue(rawSettings) ? { ...rawSettings } : {};
     if (loaded.exitAction === void 0) {
       if (loaded.autoSyncOnExit === false) {
         loaded.exitAction = "disabled";
@@ -914,13 +927,24 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     if (loaded.bootSync === void 0 && loaded.bootAutoRecovery !== void 0) {
       loaded.bootSync = loaded.bootAutoRecovery;
     }
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+    const savedFabPosition = isRecordValue(loaded.fabPosition) ? loaded.fabPosition : null;
+    this.settings = {
+      showFabOnMobile: typeof loaded.showFabOnMobile === "boolean" ? loaded.showFabOnMobile : DEFAULT_SETTINGS.showFabOnMobile,
+      showFabOnDesktop: typeof loaded.showFabOnDesktop === "boolean" ? loaded.showFabOnDesktop : DEFAULT_SETTINGS.showFabOnDesktop,
+      holdDuration: isFiniteNumber(loaded.holdDuration) ? loaded.holdDuration : DEFAULT_SETTINGS.holdDuration,
+      bootSync: typeof loaded.bootSync === "boolean" ? loaded.bootSync : DEFAULT_SETTINGS.bootSync,
+      exitAction: loaded.exitAction === "commit" || loaded.exitAction === "sync" || loaded.exitAction === "disabled" ? loaded.exitAction : DEFAULT_SETTINGS.exitAction,
+      hapticFeedback: typeof loaded.hapticFeedback === "boolean" ? loaded.hapticFeedback : DEFAULT_SETTINGS.hapticFeedback,
+      fabPosition: savedFabPosition && isFiniteNumber(savedFabPosition.bottom) && isFiniteNumber(savedFabPosition.right) ? {
+        bottom: savedFabPosition.bottom,
+        right: savedFabPosition.right
+      } : { ...DEFAULT_SETTINGS.fabPosition }
+    };
   }
   async saveSettings() {
     await this.saveData(this.settings);
   }
   onunload() {
-    console.log("[GitSync Companion] Unloading plugin...");
     if (this.handleVisibilityChange) {
       document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     }

@@ -1,6 +1,7 @@
 import { Plugin, Notice, Platform, MarkdownView, Tasks } from "obsidian";
 import { GitSyncCompanionSettings, DEFAULT_SETTINGS, SyncState } from "./types";
 import { GitSyncCompanionSettingTab } from "./settings";
+// Keep undocumented Obsidian Git runtime access behind the validated adapter boundary.
 import { ObsidianGitAdapter, errorMessage, hasUncommittedChanges, isRecordValue } from "./obsidianGitAdapter";
 
 const SVG_NS = "http://www.w3.org/2000/svg";

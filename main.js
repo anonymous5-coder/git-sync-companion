@@ -213,10 +213,10 @@ var ObsidianGitAdapter = class _ObsidianGitAdapter {
   }
 };
 function hasUncommittedChanges(status) {
-  if (!isRecord(status) || !Array.isArray(status.changed) || !Array.isArray(status.staged) || !Array.isArray(status.not_added)) {
+  if (!isRecord(status) || !Array.isArray(status.changed) || !Array.isArray(status.staged)) {
     throw new Error("Obsidian Git returned an unexpected repository status shape.");
   }
-  return status.changed.length > 0 || status.staged.length > 0 || status.not_added.length > 0;
+  return status.changed.length > 0 || status.staged.length > 0;
 }
 function isRecordValue(value) {
   return isRecord(value);

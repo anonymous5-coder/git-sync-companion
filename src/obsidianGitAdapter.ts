@@ -132,20 +132,18 @@ export class ObsidianGitAdapter {
 }
 
 export function hasUncommittedChanges(status: unknown): boolean {
+  // Obsidian Git 2.43.0 exposes untracked files in "changed"; staged
+  // tracked files are reported separately in "staged". There is no
+  // "not_added" array in the GitManager.status() result.
   if (
     !isRecord(status) ||
     !Array.isArray(status.changed) ||
-    !Array.isArray(status.staged) ||
-    !Array.isArray(status.not_added)
+    !Array.isArray(status.staged)
   ) {
     throw new Error("Obsidian Git returned an unexpected repository status shape.");
   }
 
-  return (
-    status.changed.length > 0 ||
-    status.staged.length > 0 ||
-    status.not_added.length > 0
-  );
+  return status.changed.length > 0 || status.staged.length > 0;
 }
 
 export function isRecordValue(value: unknown): value is UnknownRecord {

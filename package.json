@@ -1,6 +1,6 @@
 {
   "name": "git-sync-companion",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A mobile companion for Obsidian Git with tap-to-commit and hold-to-sync actions.",
   "main": "main.js",
   "scripts": {

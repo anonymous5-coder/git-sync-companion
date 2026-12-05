@@ -1,7 +1,7 @@
 {
   "id": "git-sync-companion",
   "name": "GitSync Companion",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minAppVersion": "1.15.1",
   "description": "Commit vault changes locally with a tap or run a full Git synchronization with a hold.",
   "author": "anonymous5-coder",

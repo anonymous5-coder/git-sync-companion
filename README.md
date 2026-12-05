@@ -5,7 +5,7 @@
 
 A companion for [Obsidian Git](https://github.com/Vinzent03/obsidian-git), with a dual-action floating button for local commits and full synchronization, plus configurable startup and app-background actions.
 
-> **Testing:** v1.2.0 was tested by the maintainer on one Android device running Obsidian 1.15.1 with the then-current installed Obsidian Git version. Manual local commit, full remote synchronization, app-switch/background handling, Boot Sync, and GitHub-unavailable failure handling were checked and passed on that device. These results are specific to the tested device and versions; they do not establish compatibility with every Android device or future release. Desktop `quit` handling remains untested.
+> **Testing:** v1.2.1 was tested by the maintainer on one Android device running Obsidian 1.15.1 and Obsidian Git 2.44.0. Manual local commit, full remote synchronization, app-switch/background handling, Boot Sync, and GitHub-unavailable failure handling were checked and passed on that device. These results are specific to the tested device and versions; they do not establish compatibility with every Android device or future release. Desktop `quit` handling remains untested.
 
 ---
 

@@ -412,6 +412,12 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       await activeView.save();
     }
   }
+  clearSuccessResetTimer() {
+    if (this.successResetTimer !== null) {
+      window.clearTimeout(this.successResetTimer);
+      this.successResetTimer = null;
+    }
+  }
   onVaultChange(type) {
     this.changeCount++;
     this.isDirty = true;
@@ -514,6 +520,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       return;
     }
     await this.flushActiveEditor();
+    this.clearSuccessResetTimer();
     this.isSyncing = true;
     this.hasEditsDuringSync = false;
     this.syncState = "syncing";
@@ -648,44 +655,55 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
       return;
     }
     const gitAdapter = ObsidianGitAdapter.fromApp(this.app);
-    if (gitAdapter) {
-      try {
-        const canPush = await gitAdapter.canPush() === true;
-        if (this.isSyncing || this.changeCount !== refsStartChangeCount || commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount) {
-          return;
-        }
-        if (canPush) {
-          this.isDirty = false;
-          this.isCommittedLocally = true;
-          this.syncState = "committed";
-          this.updateFabUI();
-          return;
-        }
-      } catch (error) {
-        console.warn("[GitSync Companion] Could not verify remote state after Git refs changed:", error);
+    if (!gitAdapter)
+      return;
+    try {
+      const status = await gitAdapter.status();
+      const hasUncommitted = hasUncommittedChanges(status);
+      if (this.isSyncing || this.changeCount !== refsStartChangeCount || commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount) {
         return;
       }
+      if (hasUncommitted) {
+        this.isDirty = true;
+        this.isCommittedLocally = false;
+        this.syncState = "dirty";
+        this.updateFabUI();
+        return;
+      }
+      const canPush = await gitAdapter.canPush() === true;
+      if (this.isSyncing || this.changeCount !== refsStartChangeCount || commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount) {
+        return;
+      }
+      if (canPush) {
+        this.isDirty = false;
+        this.isCommittedLocally = true;
+        this.syncState = "committed";
+        this.updateFabUI();
+        return;
+      }
+      this.isDirty = false;
+      this.isCommittedLocally = false;
+      this.showSuccessFeedback();
+    } catch (error) {
+      console.warn("[GitSync Companion] Could not verify repository state after Git refs changed:", error);
     }
-    if (this.isSyncing || this.changeCount !== refsStartChangeCount || commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount) {
-      return;
-    }
-    this.isDirty = false;
-    this.isCommittedLocally = false;
-    this.showSuccessFeedback();
   }
   showSuccessFeedback() {
     if (!this.fabEl)
       return;
+    this.clearSuccessResetTimer();
     this.syncState = "success";
-    this.fabEl.className = "gitsync-fab gitsync-fab-success";
-    this.fabEl.replaceChildren(createFabIcon("check"));
-    if (this.successResetTimer) {
-      window.clearTimeout(this.successResetTimer);
-    }
-    this.successResetTimer = window.setTimeout(() => {
+    this.updateFabUI();
+    const timer = window.setTimeout(() => {
+      if (this.successResetTimer !== timer)
+        return;
+      this.successResetTimer = null;
+      if (this.isSyncing || this.syncState !== "success")
+        return;
       this.syncState = "idle";
       this.updateFabUI();
     }, 2e3);
+    this.successResetTimer = timer;
   }
   updateFabUI() {
     if (!this.fabEl)
@@ -951,10 +969,7 @@ var GitSyncCompanionPlugin = class extends import_obsidian2.Plugin {
     if (this.handleResize) {
       window.removeEventListener("resize", this.handleResize);
     }
-    if (this.successResetTimer) {
-      window.clearTimeout(this.successResetTimer);
-      this.successResetTimer = null;
-    }
+    this.clearSuccessResetTimer();
     if (this.bootSyncTimer !== null) {
       window.clearTimeout(this.bootSyncTimer);
       this.bootSyncTimer = null;

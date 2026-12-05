@@ -236,6 +236,13 @@ export default class GitSyncCompanionPlugin extends Plugin {
     }
   }
 
+  clearSuccessResetTimer(): void {
+    if (this.successResetTimer !== null) {
+      window.clearTimeout(this.successResetTimer);
+      this.successResetTimer = null;
+    }
+  }
+
   onVaultChange(type: string) {
     this.changeCount++;
     this.isDirty = true;
@@ -355,6 +362,8 @@ export default class GitSyncCompanionPlugin extends Plugin {
     }
     await this.flushActiveEditor();
 
+    // A success timeout from an earlier refs event must not overwrite this sync state.
+    this.clearSuccessResetTimer();
     this.isSyncing = true;
     this.hasEditsDuringSync = false;
     this.syncState = "syncing";
@@ -511,7 +520,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
 
   async onGitRefsChanged() {
     // If GitSync Companion is actively running a sync operation,
-    // ignore intermediate events to avoid flipping FAB to blue mid-sync.
+    // ignore intermediate events to avoid flipping FAB state mid-sync.
     if (this.isSyncing) return;
 
     const refsStartChangeCount = this.changeCount;
@@ -522,60 +531,74 @@ export default class GitSyncCompanionPlugin extends Plugin {
     }
 
     const gitAdapter = ObsidianGitAdapter.fromApp(this.app);
+    if (!gitAdapter) return;
 
-    if (gitAdapter) {
-      try {
-        const canPush = (await gitAdapter.canPush()) === true;
-        if (
-          this.isSyncing ||
-          this.changeCount !== refsStartChangeCount ||
-          (commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount)
-        ) {
-          return;
-        }
-        if (canPush) {
-          // Local commits exist, unpushed -> maintain Blue "Committed" badge!
-          this.isDirty = false;
-          this.isCommittedLocally = true;
-          this.syncState = "committed";
-          this.updateFabUI();
-          return;
-        }
-      } catch (error) {
-        console.warn("[GitSync Companion] Could not verify remote state after Git refs changed:", error);
+    try {
+      // canPush() only describes local commits relative to the upstream ref.
+      // It does not prove that the working tree or index is clean.
+      const status = await gitAdapter.status();
+      const hasUncommitted = hasUncommittedChanges(status);
+      if (
+        this.isSyncing ||
+        this.changeCount !== refsStartChangeCount ||
+        (commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount)
+      ) {
         return;
       }
-    }
 
-    if (
-      this.isSyncing ||
-      this.changeCount !== refsStartChangeCount ||
-      (commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount)
-    ) {
-      return;
-    }
+      if (hasUncommitted) {
+        this.isDirty = true;
+        this.isCommittedLocally = false;
+        this.syncState = "dirty";
+        this.updateFabUI();
+        return;
+      }
 
-    // Fully in sync with remote
-    this.isDirty = false;
-    this.isCommittedLocally = false;
-    this.showSuccessFeedback();
+      const canPush = (await gitAdapter.canPush()) === true;
+      if (
+        this.isSyncing ||
+        this.changeCount !== refsStartChangeCount ||
+        (commitStartChangeCount !== null && this.changeCount !== commitStartChangeCount)
+      ) {
+        return;
+      }
+
+      if (canPush) {
+        // Local commits exist, unpushed -> maintain Blue "Committed" badge.
+        this.isDirty = false;
+        this.isCommittedLocally = true;
+        this.syncState = "committed";
+        this.updateFabUI();
+        return;
+      }
+
+      // A clean working tree with no unpushed commits is synchronized.
+      this.isDirty = false;
+      this.isCommittedLocally = false;
+      this.showSuccessFeedback();
+    } catch (error) {
+      console.warn("[GitSync Companion] Could not verify repository state after Git refs changed:", error);
+    }
   }
 
   showSuccessFeedback() {
     if (!this.fabEl) return;
 
+    this.clearSuccessResetTimer();
     this.syncState = "success";
-    this.fabEl.className = "gitsync-fab gitsync-fab-success";
-    this.fabEl.replaceChildren(createFabIcon("check"));
+    this.updateFabUI();
 
-    if (this.successResetTimer) {
-      window.clearTimeout(this.successResetTimer);
-    }
+    const timer = window.setTimeout(() => {
+      if (this.successResetTimer !== timer) return;
+      this.successResetTimer = null;
 
-    this.successResetTimer = window.setTimeout(() => {
+      // A stale callback must never replace a newer state such as syncing or dirty.
+      if (this.isSyncing || this.syncState !== "success") return;
+
       this.syncState = "idle";
       this.updateFabUI();
     }, 2000);
+    this.successResetTimer = timer;
   }
 
   updateFabUI() {
@@ -909,10 +932,7 @@ export default class GitSyncCompanionPlugin extends Plugin {
       window.removeEventListener("resize", this.handleResize);
     }
 
-    if (this.successResetTimer) {
-      window.clearTimeout(this.successResetTimer);
-      this.successResetTimer = null;
-    }
+    this.clearSuccessResetTimer();
 
     if (this.bootSyncTimer !== null) {
       window.clearTimeout(this.bootSyncTimer);
